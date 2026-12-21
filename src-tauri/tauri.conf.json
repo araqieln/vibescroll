@@ -8,19 +8,7 @@
   },
   "app": {
     "withGlobalTauri": true,
-    "windows": [
-      {
-        "label": "settings",
-        "title": "VibeScroll",
-        "width": 500,
-        "height": 640,
-        "minWidth": 460,
-        "minHeight": 580,
-        "resizable": true,
-        "visible": false,
-        "center": true
-      }
-    ],
+    "windows": [],
     "security": {
       "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;"
     }

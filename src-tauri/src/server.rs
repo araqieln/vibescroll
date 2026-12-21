@@ -6,7 +6,7 @@ use std::io::Write;
 use std::net::TcpStream;
 use std::thread;
 use std::time::Duration;
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 use tiny_http::{Header, Method, Request, Response, Server};
 
 const MAX_SESSION_LEN: usize = 64;
@@ -125,7 +125,7 @@ pub fn spawn_hook_server(
                 .map(|s| s.chars().take(MAX_SESSION_LEN).collect())
                 .unwrap_or_else(|| "default".to_string());
 
-            let is_read_only = matches!(path, "/status" | "/health" | "/");
+            let is_read_only = matches!(path, "/status" | "/health" | "/" | "/friends/status");
             if !is_read_only && method != Method::Post {
                 let _ = request.respond(json_response(
                     405,
@@ -191,6 +191,17 @@ pub fn spawn_hook_server(
                         crate::show_settings_window(&handle);
                     });
                     let snap = state.snapshot();
+                    (200, serde_json::to_string(&snap).unwrap_or_default())
+                }
+                "/friends/status" => {
+                    let store = app.state::<crate::friends::FriendsStore>();
+                    let snap = store.snapshot();
+                    (200, serde_json::to_string(&snap).unwrap_or_default())
+                }
+                "/friends/refresh" => {
+                    crate::overlay::trigger_friends_sync_async(&app);
+                    let store = app.state::<crate::friends::FriendsStore>();
+                    let snap = store.snapshot();
                     (200, serde_json::to_string(&snap).unwrap_or_default())
                 }
                 "/status" | "/health" | "/" => {

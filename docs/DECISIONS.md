@@ -45,3 +45,19 @@
 - **Date:** 2026-12-21
 - **Decision:** Replace overlapping mode booleans (`standalone_mode` / `always_open` / `pin_to_harness`) with an explicit `AppMode` (`Free` default | `AiCoding` optional) and an ordered `platforms` list (`Vec<PlatformEntry>`) persisted atomically via temp-file rename.
 - **Rationale:** Eliminates 8-state boolean ambiguity, delivers immediate value as a standalone multi-platform shorts player with guided onboarding, and keeps the loopback hook server bound in Free mode (returning `{"ignored": true}`) so existing harness hooks never spawn duplicate processes.
+
+## ADR-010: Friends DM Feed with 2-Slot Ping-Pong Pre-Warm & Explicit Watched Checkmark
+- **Decision:** Collect incoming DM videos (left-aligned DOM bubbles only, excluding own sent messages, capped at 50) sequentially via short-lived offscreen Instagram/TikTok webviews; render the Friends tab with two ping-pong child webviews (`pane-friends-a`, `pane-friends-b`) that pre-warm `queue[cursor + 1]` silently offscreen, plus an explicit `✓ Watched` button that persists watched IDs to `friends_seen.json`.
+- **Rationale:** Closing and recreating a single WebView2 per DM video forced a 1.5–2s splash curtain on every scroll. Pre-warming one opposite slot (only while Friends is active, torn down immediately on tab exit) yields 0ms splash-free transitions while keeping idle RAM at 0 MB. Filtering strictly by left-aligned DOM bubbles eliminates own sent messages leaked by blind GraphQL regex scanning.
+
+## ADR-011: Full-Width Bottom-Sheet Comments & Stacking-Context Isolation
+- **Decision:** Keep `video.vs-stage-video` at `z-index: 1` when `html.vs-comment-open` is active, clear `data-vs-away` on the sheet, its children, and its ancestor path (resetting `z-index: auto`, `isolation: auto`, `overflow: visible`), and normalize inner TikTok/Instagram/YouTube comment wrappers to `width: 100%; max-width: 100%; margin: 0;`.
+- **Rationale:** YouTube Shorts mounts its expanded engagement panel inside `#anchored-panel` (`z-index: 2020`), so a `z-index: 2147483640` video covered the comments panel completely. Lowering the staged video to `z-index: 1` during comments mode fixes YouTube Shorts reliably while preserving the dimmed top video preview and click-to-close behavior across all three platforms.
+
+## ADR-012: WebView2 RAM & CPU Lifecycle Discipline
+- **Decision:** Create the Settings window on demand and destroy it on close (`windows: []` in `tauri.conf.json` + `RunEvent::ExitRequested` tray guard); hide parked platform panes (`wv.hide()`) and evict them after 45s idle; run IG/TikTok DM sync sequentially instead of concurrently; cap WebView2 with `--renderer-process-limit=3 --js-flags=--max-old-space-size=256 --gpu-program-cache-size-kb=8192`; throttle `inject.js` timers to 400ms with platform-specific selectors.
+- **Rationale:** Keeps hot platform switches (<45s) instant while eliminating idle background renderers and preventing 16-process / 685+ MB memory growth.
+
+## ADR-013: Opt-In Game Mode Global Wheel & Perceptual Volume Curve
+- **Decision:** Run an optional `WH_MOUSE_LL` wheel listener on the existing hotkey Win32 thread strictly when `config.game_mode == true` (unhooked when false, bypassed when cursor is already inside the VibeScroll window), and map the volume slider through a `slider^1.9` perceptual curve with default `0.35` and no percentage readout.
+- **Rationale:** Allows effortless video scrolling while playing games without moving the cursor, incurs zero hook overhead by default, and solves HTML5's overly loud linear volume ramp.

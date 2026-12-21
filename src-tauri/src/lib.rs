@@ -1,4 +1,5 @@
 mod config;
+mod friends;
 mod hotkey;
 mod overlay;
 mod server;
@@ -6,13 +7,17 @@ mod state;
 mod win_focus;
 
 use config::{load_config, AppConfig, AppMode, Platform};
-use overlay::{hide_overlay_sync, next_video_async, open_login_window_async, sync_panes_async};
+use friends::{FriendsSnapshot, FriendsStore};
+use overlay::{
+    hide_overlay_sync, next_video_async, open_login_window_async, reload_friends_pane_async,
+    sync_panes_async, trigger_friends_sync_async,
+};
 use server::spawn_hook_server;
-use state::{SharedState, StatusSnapshot};
+use state::{PaneId, SharedState, StatusSnapshot};
 use std::thread;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager, State, WindowEvent};
+use tauri::{AppHandle, Manager, RunEvent, State, WebviewUrl, WebviewWindowBuilder};
 
 #[tauri::command]
 async fn get_status(state: State<'_, SharedState>) -> Result<StatusSnapshot, String> {
@@ -44,6 +49,10 @@ async fn save_config(
     let clean = state.mutate_config(&app, |c| {
         *c = clean_incoming.clone();
     })?;
+
+    if prev.game_mode != clean.game_mode {
+        hotkey::set_game_mode(clean.game_mode);
+    }
 
     if (prev.volume - clean.volume).abs() > 0.001 {
         overlay::sync_panes_with_volume_async(&app);
@@ -136,7 +145,7 @@ async fn complete_onboarding(
     })?;
 
     if let Some(settings_win) = app.get_webview_window("settings") {
-        let _ = settings_win.hide();
+        let _ = settings_win.close();
     }
     state.manual_show(&app, true);
     Ok(updated)
@@ -189,10 +198,59 @@ async fn next_video(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+#[tauri::command]
+async fn get_friends_status(store: State<'_, FriendsStore>) -> Result<FriendsSnapshot, String> {
+    Ok(store.snapshot())
+}
+
+#[tauri::command]
+async fn refresh_friends_feed(app: AppHandle) -> Result<(), String> {
+    trigger_friends_sync_async(&app);
+    Ok(())
+}
+
+#[tauri::command]
+async fn friends_replay_all(
+    app: AppHandle,
+    store: State<'_, FriendsStore>,
+) -> Result<(), String> {
+    let _ = store.start_replay_all();
+    reload_friends_pane_async(&app);
+    Ok(())
+}
+
+#[tauri::command]
+async fn friends_switch_platform(
+    app: AppHandle,
+    state: State<'_, SharedState>,
+    platform: String,
+) -> Result<(), String> {
+    if let Some(pane) = PaneId::from_id(&platform) {
+        state.switch_to_single_pane(&app, pane);
+    }
+    Ok(())
+}
+
 pub(crate) fn show_settings_window(app: &AppHandle) {
     if let Some(win) = app.get_webview_window("settings") {
         let _ = win.show();
         let _ = win.unminimize();
+        let _ = win.set_focus();
+        return;
+    }
+    // Create Settings on demand and let it destroy on close so it uses 0 MB RAM during normal playback
+    let mut builder = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("index.html".into()))
+        .title("VibeScroll")
+        .inner_size(500.0, 640.0)
+        .min_inner_size(460.0, 580.0)
+        .resizable(true)
+        .center()
+        .visible(true);
+    #[cfg(target_os = "windows")]
+    {
+        builder = builder.additional_browser_args(overlay::BROWSER_ARGS);
+    }
+    if let Ok(win) = builder.build() {
         let _ = win.set_focus();
     }
 }
@@ -270,11 +328,14 @@ pub fn run() {
             let cfg = load_config(app.handle());
             let port = cfg.port;
             let initial_hotkey = cfg.hotkey.clone();
+            let initial_game_mode = cfg.game_mode;
             let onboarded = cfg.onboarded;
             let ai_mode = cfg.is_ai_mode();
             let shared = SharedState::new(cfg);
+            let friends_store = FriendsStore::new(app.handle());
 
             app.manage(shared.clone());
+            app.manage(friends_store);
             shared.spawn_watchdog(app.handle().clone());
             spawn_hook_server(
                 app.handle().clone(),
@@ -283,18 +344,13 @@ pub fn run() {
                 open_settings_on_start,
                 initial_busy.clone(),
             );
-            hotkey::start_hotkey_service(app.handle().clone(), shared.clone(), &initial_hotkey);
+            hotkey::start_hotkey_service(
+                app.handle().clone(),
+                shared.clone(),
+                &initial_hotkey,
+                initial_game_mode,
+            );
             setup_tray(app.handle())?;
-
-            if let Some(settings_win) = app.get_webview_window("settings") {
-                let win_clone = settings_win.clone();
-                settings_win.on_window_event(move |event| {
-                    if let WindowEvent::CloseRequested { api, .. } = event {
-                        api.prevent_close();
-                        let _ = win_clone.hide();
-                    }
-                });
-            }
 
             if !onboarded {
                 // First run: open Settings onboarding so user connects YouTube / Instagram / TikTok first
@@ -315,6 +371,12 @@ pub fn run() {
             } else {
                 // Standard launch: jump straight into the standalone shorts player
                 shared.manual_show(app.handle(), true);
+                // Kick off a quiet background DM scan after initial playback settles so startup stays instant
+                let sync_handle = app.handle().clone();
+                thread::spawn(move || {
+                    thread::sleep(std::time::Duration::from_secs(20));
+                    trigger_friends_sync_async(&sync_handle);
+                });
             }
 
             Ok(())
@@ -332,7 +394,19 @@ pub fn run() {
             simulate_busy,
             simulate_idle,
             next_video,
+            get_friends_status,
+            refresh_friends_feed,
+            friends_replay_all,
+            friends_switch_platform,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running VibeScroll");
+        .build(tauri::generate_context!())
+        .expect("error while building VibeScroll")
+        .run(|_app_handle, event| {
+            // Keep tray app alive when on-demand Settings window closes
+            if let RunEvent::ExitRequested { api, code, .. } = event {
+                if code.is_none() {
+                    api.prevent_exit();
+                }
+            }
+        });
 }

@@ -103,16 +103,37 @@ fn parse_vk(up: &str) -> Option<u32> {
 #[cfg(target_os = "windows")]
 mod imp {
     use super::*;
-    use std::sync::atomic::{AtomicU32, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, AtomicU64, Ordering};
 
     const HOTKEY_ID: i32 = 0x5653; // 'VS'
     const WM_HOTKEY: u32 = 0x0312;
+    const WM_MOUSEWHEEL: u32 = 0x020A;
+    const WH_MOUSE_LL: i32 = 14;
     const WM_APP_REBIND: u32 = 0x8001;
+    const WM_APP_GAME_MODE: u32 = 0x8002;
 
     #[repr(C)]
+    #[derive(Clone, Copy)]
     struct Point {
         x: i32,
         y: i32,
+    }
+
+    #[repr(C)]
+    struct Rect {
+        left: i32,
+        top: i32,
+        right: i32,
+        bottom: i32,
+    }
+
+    #[repr(C)]
+    struct MsLlHookStruct {
+        pt: Point,
+        mouse_data: u32,
+        flags: u32,
+        time: u32,
+        dw_extra_info: usize,
     }
 
     #[repr(C)]
@@ -126,6 +147,8 @@ mod imp {
         l_private: u32,
     }
 
+    type HookProc = unsafe extern "system" fn(i32, usize, isize) -> isize;
+
     #[link(name = "user32")]
     extern "system" {
         fn RegisterHotKey(hwnd: isize, id: i32, fs_modifiers: u32, vk: u32) -> i32;
@@ -133,12 +156,17 @@ mod imp {
         fn GetMessageW(lp_msg: *mut Msg, hwnd: isize, min: u32, max: u32) -> i32;
         fn PeekMessageW(lp_msg: *mut Msg, hwnd: isize, min: u32, max: u32, remove: u32) -> i32;
         fn PostThreadMessageW(id_thread: u32, msg: u32, w_param: usize, l_param: isize) -> i32;
+        fn SetWindowsHookExW(id_hook: i32, lpfn: HookProc, hmod: isize, dw_thread_id: u32) -> isize;
+        fn UnhookWindowsHookEx(hhk: isize) -> i32;
+        fn CallNextHookEx(hhk: isize, n_code: i32, w_param: usize, l_param: isize) -> isize;
+        fn GetWindowRect(hwnd: isize, lp_rect: *mut Rect) -> i32;
     }
 
     #[link(name = "kernel32")]
     extern "system" {
         fn GetCurrentThreadId() -> u32;
         fn GetLastError() -> u32;
+        fn GetTickCount64() -> u64;
     }
 
     struct RebindRequest {
@@ -148,15 +176,103 @@ mod imp {
 
     static WORKER_TID: AtomicU32 = AtomicU32::new(0);
     static PENDING_REBIND: OnceLock<Mutex<Option<RebindRequest>>> = OnceLock::new();
+    static GAME_MODE_ENABLED: AtomicBool = AtomicBool::new(false);
+    static OVERLAY_VISIBLE: AtomicBool = AtomicBool::new(false);
+    static OVERLAY_HWND: AtomicIsize = AtomicIsize::new(0);
+    static LAST_WHEEL_MS: AtomicU64 = AtomicU64::new(0);
+    static WHEEL_TX: OnceLock<Mutex<Option<mpsc::Sender<i32>>>> = OnceLock::new();
 
     fn pending_slot() -> &'static Mutex<Option<RebindRequest>> {
         PENDING_REBIND.get_or_init(|| Mutex::new(None))
     }
 
-    pub fn start_hotkey_service(app: AppHandle, shared: SharedState, initial: &str) {
+    fn wheel_tx_slot() -> &'static Mutex<Option<mpsc::Sender<i32>>> {
+        WHEEL_TX.get_or_init(|| Mutex::new(None))
+    }
+
+    unsafe extern "system" fn mouse_wheel_proc(n_code: i32, w_param: usize, l_param: isize) -> isize {
+        if n_code >= 0
+            && w_param == WM_MOUSEWHEEL as usize
+            && GAME_MODE_ENABLED.load(Ordering::Relaxed)
+            && OVERLAY_VISIBLE.load(Ordering::Relaxed)
+            && l_param != 0
+        {
+            let info = &*(l_param as *const MsLlHookStruct);
+            // If cursor is already over VibeScroll, let WebView2 handle wheel natively (avoid double-skip)
+            let mut inside_overlay = false;
+            let hwnd = OVERLAY_HWND.load(Ordering::Relaxed);
+            if hwnd != 0 {
+                let mut rc = Rect {
+                    left: 0,
+                    top: 0,
+                    right: 0,
+                    bottom: 0,
+                };
+                if GetWindowRect(hwnd, &mut rc) != 0 {
+                    if info.pt.x >= rc.left
+                        && info.pt.x <= rc.right
+                        && info.pt.y >= rc.top
+                        && info.pt.y <= rc.bottom
+                    {
+                        inside_overlay = true;
+                    }
+                }
+            }
+            if !inside_overlay {
+                let delta = ((info.mouse_data >> 16) & 0xFFFF) as i16;
+                if delta != 0 {
+                    let now = GetTickCount64();
+                    let prev = LAST_WHEEL_MS.load(Ordering::Relaxed);
+                    if now.saturating_sub(prev) >= 210
+                        && LAST_WHEEL_MS
+                            .compare_exchange(prev, now, Ordering::SeqCst, Ordering::Relaxed)
+                            .is_ok()
+                    {
+                        let dir = if delta < 0 { 1 } else { -1 };
+                        if let Ok(guard) = wheel_tx_slot().try_lock() {
+                            if let Some(tx) = guard.as_ref() {
+                                let _ = tx.send(dir);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        CallNextHookEx(0, n_code, w_param, l_param)
+    }
+
+    pub fn set_overlay_state(visible: bool, hwnd: isize) {
+        OVERLAY_VISIBLE.store(visible, Ordering::SeqCst);
+        if hwnd != 0 {
+            OVERLAY_HWND.store(hwnd, Ordering::SeqCst);
+        }
+    }
+
+    pub fn set_game_mode(enabled: bool) {
+        GAME_MODE_ENABLED.store(enabled, Ordering::SeqCst);
+        let tid = WORKER_TID.load(Ordering::SeqCst);
+        if tid != 0 {
+            unsafe {
+                PostThreadMessageW(tid, WM_APP_GAME_MODE, usize::from(enabled), 0);
+            }
+        }
+    }
+
+    pub fn start_hotkey_service(app: AppHandle, shared: SharedState, initial: &str, initial_game_mode: bool) {
         let initial_label = initial.to_string();
         let initial_parsed = parse_hotkey(initial).ok().flatten();
         let (ready_tx, ready_rx) = mpsc::channel::<u32>();
+        let (wheel_tx, wheel_rx) = mpsc::channel::<i32>();
+        *wheel_tx_slot().lock().unwrap_or_else(|e| e.into_inner()) = Some(wheel_tx);
+        GAME_MODE_ENABLED.store(initial_game_mode, Ordering::SeqCst);
+
+        // Non-blocking worker dispatching global wheel events to the active overlay panes
+        let app_for_wheel = app.clone();
+        thread::spawn(move || {
+            while let Ok(dir) = wheel_rx.recv() {
+                crate::overlay::navigate_video_async(&app_for_wheel, dir);
+            }
+        });
 
         thread::spawn(move || {
             let tid = unsafe { GetCurrentThreadId() };
@@ -184,6 +300,11 @@ mod imp {
                 }
             }
 
+            let mut mouse_hook: isize = 0;
+            if initial_game_mode {
+                mouse_hook = unsafe { SetWindowsHookExW(WH_MOUSE_LL, mouse_wheel_proc, 0, 0) };
+            }
+
             WORKER_TID.store(tid, Ordering::SeqCst);
             let _ = ready_tx.send(tid);
 
@@ -203,6 +324,16 @@ mod imp {
                         thread::spawn(move || {
                             shared_clone.toggle_boss_hide(&app_clone);
                         });
+                    }
+                } else if msg.message == WM_APP_GAME_MODE {
+                    let want = msg.w_param != 0;
+                    if want && mouse_hook == 0 {
+                        mouse_hook = unsafe { SetWindowsHookExW(WH_MOUSE_LL, mouse_wheel_proc, 0, 0) };
+                    } else if !want && mouse_hook != 0 {
+                        unsafe {
+                            UnhookWindowsHookEx(mouse_hook);
+                        }
+                        mouse_hook = 0;
                     }
                 } else if msg.message == WM_APP_REBIND {
                     let req = pending_slot()
@@ -248,6 +379,11 @@ mod imp {
                 }
             }
 
+            if mouse_hook != 0 {
+                unsafe {
+                    UnhookWindowsHookEx(mouse_hook);
+                }
+            }
             if current.is_some() {
                 unsafe {
                     UnregisterHotKey(0, HOTKEY_ID);
@@ -283,11 +419,19 @@ mod imp {
 #[cfg(not(target_os = "windows"))]
 mod imp {
     use super::*;
-    pub fn start_hotkey_service(_app: AppHandle, _shared: SharedState, _initial: &str) {}
+    pub fn start_hotkey_service(
+        _app: AppHandle,
+        _shared: SharedState,
+        _initial: &str,
+        _initial_game_mode: bool,
+    ) {
+    }
     pub fn update_hotkey(raw: &str) -> Result<(), String> {
         let _ = parse_hotkey(raw)?;
         Ok(())
     }
+    pub fn set_game_mode(_enabled: bool) {}
+    pub fn set_overlay_state(_visible: bool, _hwnd: isize) {}
 }
 
-pub use imp::{start_hotkey_service, update_hotkey};
+pub use imp::{set_game_mode, set_overlay_state, start_hotkey_service, update_hotkey};

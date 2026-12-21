@@ -3,7 +3,7 @@
   if (window.top !== window.self) return;
 
   const init = window.__VIBESCROLL_INIT__ || {};
-  const initVol = typeof init.volume === 'number' ? Math.max(0, Math.min(1, init.volume)) : 0.7;
+  const initVol = typeof init.volume === 'number' ? Math.max(0, Math.min(1, init.volume)) : 0.35;
 
   const HUD_I18N = {
     tr: {
@@ -27,6 +27,10 @@
       addStream: 'Yanına ekle (çoklu izleme)',
       removeStream: 'Bu ekranı kapat',
       claimAudio: 'Sesi bu ekrana al',
+      openComments: 'Yorumları aç',
+      backToVideo: 'Videoya dön',
+      friendsTitle: 'Arkadaşlardan gelen DM videoları',
+      markWatched: 'İzledim',
     },
     en: {
       like: 'Like',
@@ -49,6 +53,10 @@
       addStream: 'Open side-by-side',
       removeStream: 'Close this stream',
       claimAudio: 'Switch audio here',
+      openComments: 'Open comments',
+      backToVideo: 'Back to video',
+      friendsTitle: 'Videos sent by friends via DM',
+      markWatched: 'Watched',
     },
     de: {
       like: 'Gefällt mir',
@@ -71,6 +79,10 @@
       addStream: 'Nebeneinander öffnen',
       removeStream: 'Stream schließen',
       claimAudio: 'Ton hierhin wechseln',
+      openComments: 'Kommentare öffnen',
+      backToVideo: 'Zurück zum Video',
+      friendsTitle: 'DM-Videos von Freunden',
+      markWatched: 'Gesehen',
     },
     ja: {
       like: 'いいね',
@@ -93,6 +105,10 @@
       addStream: '並べて同時視聴',
       removeStream: 'この画面を閉じる',
       claimAudio: '音声をこちらに切替',
+      openComments: 'コメントを開く',
+      backToVideo: '動画に戻る',
+      friendsTitle: '友達からDMで届いた動画',
+      markWatched: '視聴済み',
     },
   };
 
@@ -101,6 +117,10 @@
     userPaused: false,
     navigating: false,
     panePlatform: typeof init.panePlatform === 'string' ? init.panePlatform : '',
+    friendsMode: Boolean(init.friendsMode),
+    friendsMeta: init.friendsMeta && typeof init.friendsMeta === 'object' ? init.friendsMeta : null,
+    friendsUnread: typeof init.friendsUnread === 'number' ? init.friendsUnread : 0,
+    igDmLastSyncAt: 0,
     visiblePlatforms: Array.isArray(init.visiblePlatforms)
       ? init.visiblePlatforms
       : [
@@ -118,7 +138,7 @@
     alwaysOpen: typeof init.alwaysOpen === 'boolean' ? init.alwaysOpen : false,
     volume: initVol,
     userMuted: initVol <= 0.001,
-    lastNonZeroVolume: initVol > 0.02 ? initVol : 0.7,
+    lastNonZeroVolume: initVol > 0.02 ? initVol : 0.35,
     playbackRate:
       typeof init.playbackRate === 'number' && init.playbackRate >= 1.75 ? 2.0 : 1.0,
     accentHex: typeof init.accentHex === 'string' && init.accentHex ? init.accentHex : '#f472b6',
@@ -152,11 +172,15 @@
     dialogWasOpen: false,
     playTimer: null,
     volumeSaveTimer: null,
+    statsCloseTimer: null,
     shareOpen: false,
     hudEls: null,
     markedPath: new Set(),
     markedAway: new Set(),
     markedDialog: new Set(),
+    markedSheet: new Set(),
+    markedSheetPath: new Set(),
+    commentsMode: false,
     navToken: 0,
   };
 
@@ -242,19 +266,48 @@
     shadow.appendChild(st);
   }
 
-  const DIALOG_SELECTOR =
-    '[role="dialog"], [aria-modal="true"], [role="menu"], [data-e2e="share-group"], [class*="DivShareWrapper"], [class*="DivShareList"], [class*="SharePopup"], [class*="TUXModal"], [class*="ModalContainer"], tp-yt-paper-dialog[opened], ytd-unified-share-panel-renderer, ytd-add-to-playlist-renderer, ytd-menu-popup-renderer, yt-sheet-view-model';
+  function getDialogSelector() {
+    const kind = hostKind();
+    if (kind === 'yt') {
+      return 'tp-yt-paper-dialog[opened], ytd-unified-share-panel-renderer, ytd-add-to-playlist-renderer, ytd-menu-popup-renderer, yt-sheet-view-model, ytd-engagement-panel-section-list-renderer[visibility="ENGAGEMENT_PANEL_VISIBILITY_EXPANDED"]';
+    }
+    if (kind === 'tt') {
+      return '[role="dialog"], [aria-modal="true"], [role="menu"], [data-e2e="share-group"], [class*="DivShareWrapper"], [class*="DivShareList"], [class*="SharePopup"], [class*="TUXModal"], [class*="ModalContainer"]';
+    }
+    return '[role="dialog"], [aria-modal="true"], [role="menu"]';
+  }
+
+  function isTikTokPermalinkPage() {
+    return hostKind() === 'tt' && /\/(video|photo)\/\d+/.test(location.pathname);
+  }
 
   function hasOpenSiteDialog() {
     if (Date.now() < state.dmGraceUntil) return true;
+    if (state.commentsMode && findOpenCommentSheet()) return true;
 
-    const modals = document.querySelectorAll(DIALOG_SELECTOR);
+    const modals = document.querySelectorAll(getDialogSelector());
     for (const modal of modals) {
       if (modal.getAttribute('aria-hidden') === 'true') continue;
       const cs = getComputedStyle(modal);
-      if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') continue;
+      if (cs.display === 'none') continue;
+      const isYtExpanded =
+        modal.tagName === 'YTD-ENGAGEMENT-PANEL-SECTION-LIST-RENDERER' &&
+        modal.getAttribute('visibility') === 'ENGAGEMENT_PANEL_VISIBILITY_EXPANDED';
+      if (isYtExpanded) return true;
+      if (cs.visibility === 'hidden' || cs.opacity === '0') continue;
       const r = modal.getBoundingClientRect();
       if (r.width > 120 && r.height > 90) return true;
+    }
+
+    if (hostKind() === 'tt' && !isTikTokPermalinkPage()) {
+      const ttSidebar = document.querySelector('[class*="DivCommentSidebar"], [class*="DivCommentContainer"]');
+      if (ttSidebar && ttSidebar.getAttribute('aria-hidden') !== 'true') {
+        const cs = getComputedStyle(ttSidebar);
+        if (cs.display !== 'none' && cs.visibility !== 'hidden' && cs.opacity !== '0') {
+          const r = ttSidebar.getBoundingClientRect();
+          if (r.width > 120 && r.height > 120) return true;
+        }
+      }
     }
 
     const active = document.activeElement;
@@ -368,6 +421,121 @@
       opacity: 1 !important;
       pointer-events: auto !important;
       z-index: 2147483642 !important;
+    }
+    html.vs-comment-open video.vs-stage-video {
+      z-index: 1 !important;
+      filter: brightness(0.65) !important;
+      pointer-events: auto !important;
+      transition: filter 0.16s ease !important;
+    }
+    html.vs-comment-open [data-vs-sheet-path="1"] {
+      transform: none !important;
+      translate: none !important;
+      filter: none !important;
+      contain: none !important;
+      will-change: auto !important;
+      z-index: auto !important;
+      isolation: auto !important;
+      clip-path: none !important;
+      overflow: visible !important;
+      visibility: visible !important;
+      opacity: 1 !important;
+    }
+    html.vs-comment-open [data-vs-comment-sheet="1"] {
+      position: fixed !important;
+      left: 0 !important;
+      right: 0 !important;
+      bottom: 0 !important;
+      top: 18vh !important;
+      width: 100vw !important;
+      max-width: 100vw !important;
+      min-width: 0 !important;
+      height: 82vh !important;
+      max-height: 82vh !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      border-radius: 16px 16px 0 0 !important;
+      background: #121216 !important;
+      border-top: 1px solid rgba(255, 255, 255, 0.14) !important;
+      box-shadow: 0 -14px 36px rgba(0, 0, 0, 0.78) !important;
+      overflow-y: auto !important;
+      overflow-x: hidden !important;
+      box-sizing: border-box !important;
+      z-index: 2147483645 !important;
+      visibility: visible !important;
+      opacity: 0 !important;
+      transform: translate3d(0, 28px, 0) !important;
+      transition: opacity 0.16s ease, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1) !important;
+      pointer-events: auto !important;
+    }
+    html.vs-comment-open [data-vs-comment-sheet="1"][data-vs-sheet-visible="1"] {
+      opacity: 1 !important;
+      transform: translate3d(0, 0, 0) !important;
+    }
+    /* TikTok: force inner narrow sidebar/main wrappers to fill 100% width with zero right gap */
+    html.vs-comment-open [data-vs-comment-sheet="1"] > div,
+    html.vs-comment-open [data-vs-comment-sheet="1"] [class*="DivCommentSidebar"],
+    html.vs-comment-open [data-vs-comment-sheet="1"] [class*="DivCommentMain"],
+    html.vs-comment-open [data-vs-comment-sheet="1"] [class*="DivCommentContainer"],
+    html.vs-comment-open [data-vs-comment-sheet="1"] [class*="DivCommentListContainer"],
+    html.vs-comment-open [data-vs-comment-sheet="1"] [class*="DivCommentContentContainer"],
+    html.vs-comment-open [data-vs-comment-sheet="1"] [class*="DivBottomCommentContainer"] {
+      width: 100% !important;
+      max-width: 100% !important;
+      min-width: 0 !important;
+      left: 0 !important;
+      right: 0 !important;
+      margin-left: 0 !important;
+      margin-right: 0 !important;
+      box-sizing: border-box !important;
+    }
+    /* Instagram: remove modal outer offset/400px card overflow so hearts never clip */
+    html.vs-comment-open [role="dialog"][data-vs-comment-sheet="1"] {
+      display: flex !important;
+      flex-direction: column !important;
+      align-items: stretch !important;
+      justify-content: flex-start !important;
+    }
+    html.vs-comment-open [role="dialog"][data-vs-comment-sheet="1"] > div,
+    html.vs-comment-open [role="dialog"][data-vs-comment-sheet="1"] > div > div,
+    html.vs-comment-open [role="dialog"][data-vs-comment-sheet="1"] > div > div > div {
+      width: 100% !important;
+      max-width: 100% !important;
+      min-width: 0 !important;
+      margin-left: 0 !important;
+      margin-right: 0 !important;
+      left: 0 !important;
+      right: 0 !important;
+      transform: none !important;
+      border-radius: 0 !important;
+      box-sizing: border-box !important;
+    }
+    /* YouTube Shorts: fit engagement panel cleanly inside 100vw with zero left/right clipping */
+    html.vs-comment-open ytd-engagement-panel-section-list-renderer[data-vs-comment-sheet="1"] {
+      padding: 8px 12px 12px 12px !important;
+      display: flex !important;
+      flex-direction: column !important;
+    }
+    html.vs-comment-open ytd-engagement-panel-section-list-renderer[data-vs-comment-sheet="1"] #header,
+    html.vs-comment-open ytd-engagement-panel-section-list-renderer[data-vs-comment-sheet="1"] #body,
+    html.vs-comment-open ytd-engagement-panel-section-list-renderer[data-vs-comment-sheet="1"] #content,
+    html.vs-comment-open ytd-engagement-panel-section-list-renderer[data-vs-comment-sheet="1"] #contents,
+    html.vs-comment-open ytd-engagement-panel-section-list-renderer[data-vs-comment-sheet="1"] ytd-engagement-panel-title-header-renderer,
+    html.vs-comment-open ytd-engagement-panel-section-list-renderer[data-vs-comment-sheet="1"] ytd-section-list-renderer,
+    html.vs-comment-open ytd-engagement-panel-section-list-renderer[data-vs-comment-sheet="1"] ytd-comments,
+    html.vs-comment-open ytd-engagement-panel-section-list-renderer[data-vs-comment-sheet="1"] ytd-item-section-renderer,
+    html.vs-comment-open ytd-engagement-panel-section-list-renderer[data-vs-comment-sheet="1"] ytd-comment-thread-renderer,
+    html.vs-comment-open ytd-engagement-panel-section-list-renderer[data-vs-comment-sheet="1"] ytd-comment-view-model {
+      width: 100% !important;
+      max-width: 100% !important;
+      min-width: 0 !important;
+      margin-left: 0 !important;
+      margin-right: 0 !important;
+      padding-left: 0 !important;
+      padding-right: 0 !important;
+      left: 0 !important;
+      transform: none !important;
+      box-sizing: border-box !important;
     }
     #vibescroll-loader {
       position: fixed !important;
@@ -715,10 +883,16 @@
     const hudHost = document.getElementById('vibescroll-hud-host');
     const topHost = document.getElementById('vibescroll-top-host');
     const splashHost = document.getElementById('vibescroll-splash-host');
+    const friendsBadge = document.getElementById('vibescroll-friends-badge');
+    const backHost = document.getElementById('vibescroll-back-host');
+    const playFx = document.getElementById('vibescroll-play-fx');
     const loader = document.getElementById('vibescroll-loader');
     if (hudHost) keepNodes.add(hudHost);
     if (topHost) keepNodes.add(topHost);
     if (splashHost) keepNodes.add(splashHost);
+    if (friendsBadge) keepNodes.add(friendsBadge);
+    if (backHost) keepNodes.add(backHost);
+    if (playFx) keepNodes.add(playFx);
     if (loader) keepNodes.add(loader);
 
     for (const v of activeVideos) {
@@ -733,7 +907,7 @@
     const nextPath = new Set();
     const nextAway = new Set();
     const nextDialog = new Set();
-    const openDialogs = Array.from(document.querySelectorAll(DIALOG_SELECTOR));
+    const openDialogs = Array.from(document.querySelectorAll(getDialogSelector()));
 
     for (const node of keepNodes) {
       if (
@@ -742,6 +916,9 @@
         node === hudHost ||
         node === topHost ||
         node === splashHost ||
+        node === friendsBadge ||
+        node === backHost ||
+        node === playFx ||
         node === loader
       ) {
         continue;
@@ -833,12 +1010,19 @@
     return state.hidden || state.userMuted || state.volume <= 0.001 || !state.unmuteOnShow;
   }
 
+  // Perceptual loudness curve: linear HTML5 volume sounds way too loud at 30-70%
+  function perceptualVolume(sliderLevel) {
+    const x = Math.max(0, Math.min(1, Number(sliderLevel) || 0));
+    return x <= 0.001 ? 0 : Math.pow(x, 1.9);
+  }
+
   function applyMediaPrefs(v) {
     if (!v || state.hidden) return;
     try {
       const wantMuted = desiredMuted();
-      if (Math.abs(v.volume - state.volume) > 0.01) {
-        v.volume = state.volume;
+      const targetVol = perceptualVolume(state.volume);
+      if (Math.abs(v.volume - targetVol) > 0.01) {
+        v.volume = targetVol;
       }
       if (v.muted !== wantMuted) {
         v.muted = wantMuted;
@@ -887,9 +1071,233 @@
     }
   }
 
+  function ensureDialogBackButton() {
+    if (!document.body) return null;
+    let host = document.getElementById('vibescroll-back-host');
+    if (host) return host;
+    host = document.createElement('div');
+    host.id = 'vibescroll-back-host';
+    host.style.position = 'fixed';
+    host.style.top = '12px';
+    host.style.right = '12px';
+    host.style.zIndex = '2147483647';
+    host.style.display = 'none';
+
+    const shadow = host.attachShadow({ mode: 'open' });
+    appendStyle(
+      shadow,
+      `
+        button {
+          all: unset;
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 6px 12px;
+          border-radius: 999px;
+          background: rgba(14, 14, 18, 0.88);
+          border: 1px solid rgba(255, 255, 255, 0.18);
+          backdrop-filter: blur(14px);
+          -webkit-backdrop-filter: blur(14px);
+          box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
+          color: #f4f4f5;
+          font-family: "Segoe UI", system-ui, sans-serif;
+          font-size: 11.5px;
+          font-weight: 600;
+          cursor: pointer;
+          transition: background 0.14s ease, transform 0.08s ease;
+        }
+        button:hover {
+          background: var(--vs-accent, #f472b6);
+          border-color: transparent;
+          color: #fff;
+        }
+        button:active {
+          transform: scale(0.95);
+        }
+      `
+    );
+    const btn = domEl('button', { id: 'backBtn', type: 'button', text: `✕ ${tHud('backToVideo')}` });
+    btn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+    btn.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      ev.stopImmediatePropagation();
+      closeOpenSiteDialogs();
+    });
+    shadow.appendChild(btn);
+    document.body.appendChild(host);
+    return host;
+  }
+
+  function clearCommentSheetMarks() {
+    for (const el of state.markedSheet) {
+      if (el.isConnected) el.removeAttribute('data-vs-sheet-visible');
+    }
+    state.markedSheet = applyDiff(state.markedSheet, new Set(), 'data-vs-comment-sheet');
+    state.markedSheetPath = applyDiff(state.markedSheetPath, new Set(), 'data-vs-sheet-path');
+    document.documentElement?.classList.remove('vs-comment-open');
+    if (state.stageVideo && state.stageVideo.isConnected) {
+      markPathForVideos([state.stageVideo]);
+    }
+  }
+
+  function applyCommentSheetNow(sheet) {
+    if (!sheet || !document.documentElement) return false;
+    document.documentElement.classList.add('vs-comment-open');
+    // Unmask the sheet itself and any descendants that were hidden by data-vs-away
+    sheet.removeAttribute('data-vs-away');
+    state.markedAway.delete(sheet);
+    sheet.querySelectorAll('[data-vs-away]').forEach((child) => {
+      child.removeAttribute('data-vs-away');
+      state.markedAway.delete(child);
+    });
+    const nextSheet = new Set([sheet]);
+    const nextPath = new Set();
+    let cur = sheet.parentElement;
+    while (cur && cur !== document.body && cur !== document.documentElement) {
+      cur.removeAttribute('data-vs-away');
+      state.markedAway.delete(cur);
+      nextPath.add(cur);
+      cur = cur.parentElement;
+    }
+    state.markedSheet = applyDiff(state.markedSheet, nextSheet, 'data-vs-comment-sheet');
+    state.markedSheetPath = applyDiff(state.markedSheetPath, nextPath, 'data-vs-sheet-path');
+    requestAnimationFrame(() => {
+      if (state.commentsMode && sheet.isConnected) {
+        sheet.setAttribute('data-vs-sheet-visible', '1');
+      }
+    });
+    return true;
+  }
+
+  function closeOpenSiteDialogs() {
+    state.dmGraceUntil = 0;
+    const activeSheet = Array.from(state.markedSheet)[0];
+    if (activeSheet && activeSheet.isConnected) {
+      activeSheet.removeAttribute('data-vs-sheet-visible');
+    }
+    const doNativeClose = () => {
+      const kind = hostKind();
+      // On TikTok single-video permalinks (Friends tab), comments are inline in DOM—do not click browse-close (which navigates away)
+      if (!(kind === 'tt' && isTikTokPermalinkPage() && state.commentsMode)) {
+        const closeSelectors =
+          kind === 'yt'
+            ? [
+                'ytd-engagement-panel-section-list-renderer[visibility="ENGAGEMENT_PANEL_VISIBILITY_EXPANDED"] #visibility-button button',
+                'ytd-engagement-panel-section-list-renderer[visibility="ENGAGEMENT_PANEL_VISIBILITY_EXPANDED"] button[aria-label*="Close" i]',
+                'ytd-engagement-panel-section-list-renderer[visibility="ENGAGEMENT_PANEL_VISIBILITY_EXPANDED"] button[aria-label*="Kapat" i]',
+              ]
+            : kind === 'tt'
+              ? [
+                  '[data-e2e="browse-close"]',
+                  '[class*="DivComment"] button[aria-label*="Close" i]',
+                  '[class*="DivComment"] button[aria-label*="Kapat" i]',
+                  '[class*="CloseIcon"]',
+                  '[data-e2e="comment-icon"]',
+                ]
+              : [
+                  '[role="dialog"] button[aria-label*="Close" i]',
+                  '[role="dialog"] button[aria-label*="Kapat" i]',
+                  '[role="dialog"] svg[aria-label*="Close" i]',
+                  '[role="dialog"] svg[aria-label*="Kapat" i]',
+                ];
+
+        let closed = false;
+        for (const sel of closeSelectors) {
+          const el = document.querySelector(sel);
+          if (!el) continue;
+          const target = el.closest('button, [role="button"]') || el;
+          const r = target.getBoundingClientRect();
+          if (r.width > 4 && r.height > 4) {
+            if (kind === 'tt') clickTikTokTarget(target);
+            else if (kind === 'yt') {
+              const prevPe = target.style.pointerEvents;
+              target.style.pointerEvents = 'auto';
+              try { target.click(); } catch (_) {}
+              target.style.pointerEvents = prevPe;
+            } else clickNativeSafely(target);
+            closed = true;
+            break;
+          }
+        }
+        if (!closed) {
+          try {
+            document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true }));
+          } catch (_) {}
+        }
+      }
+      if (document.activeElement && typeof document.activeElement.blur === 'function') {
+        try {
+          document.activeElement.blur();
+        } catch (_) {}
+      }
+      state.commentsMode = false;
+      clearCommentSheetMarks();
+      setTimeout(syncDialogVisibility, 60);
+      setTimeout(syncDialogVisibility, 220);
+    };
+
+    if (activeSheet) {
+      // Slide sheet out smoothly before triggering native close so the site's clipped exit animation never flashes
+      setTimeout(doNativeClose, 150);
+    } else {
+      doNativeClose();
+    }
+  }
+
+  function findOpenCommentSheet() {
+    const kind = hostKind();
+    const selectors =
+      kind === 'yt'
+        ? [
+            'ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-comments-section"][visibility="ENGAGEMENT_PANEL_VISIBILITY_EXPANDED"]',
+            'ytd-engagement-panel-section-list-renderer[visibility="ENGAGEMENT_PANEL_VISIBILITY_EXPANDED"]',
+          ]
+        : kind === 'tt'
+          ? [
+              '[class*="DivCommentSidebar"]',
+              '[class*="DivCommentMain"]',
+              '[class*="DivCommentContainer"]',
+              '[class*="DivCommentListContainer"]',
+              '[data-e2e="comment-list"]',
+            ]
+          : ['[role="dialog"]'];
+
+    for (const sel of selectors) {
+      const nodes = document.querySelectorAll(sel);
+      for (const el of nodes) {
+        if (el.getAttribute('aria-hidden') === 'true') continue;
+        const cs = getComputedStyle(el);
+        if (cs.display === 'none') continue;
+        // YouTube Shorts expanded panel may have 0 width while masked/collapsed in narrow viewport until promoted
+        if (kind === 'yt') {
+          return el;
+        }
+        const maskedByUs = Boolean(el.closest('[data-vs-away="1"]'));
+        if (!state.commentsMode && !maskedByUs && (cs.visibility === 'hidden' || cs.opacity === '0')) continue;
+        if (!state.commentsMode && maskedByUs) continue;
+        const r = el.getBoundingClientRect();
+        if (r.width > 80 && r.height > 80) {
+          return el;
+        }
+      }
+    }
+    return null;
+  }
+
   function syncDialogVisibility() {
     if (!document.documentElement) return;
     const dialogOpen = hasOpenSiteDialog();
+    const backHost = ensureDialogBackButton();
+    if (backHost) {
+      backHost.style.display = dialogOpen ? 'block' : 'none';
+      const b = backHost.shadowRoot?.getElementById('backBtn');
+      if (b) b.textContent = `✕ ${tHud('backToVideo')}`;
+    }
+    if (!dialogOpen) {
+      state.commentsMode = false;
+      clearCommentSheetMarks();
+    }
     if (dialogOpen === state.dialogWasOpen && !dialogOpen) {
       return;
     }
@@ -904,9 +1312,13 @@
     if (topHost) {
       topHost.style.display = dialogOpen ? 'none' : 'block';
     }
+    const friendsBadge = document.getElementById('vibescroll-friends-badge');
+    if (friendsBadge && state.friendsMode) {
+      friendsBadge.style.display = dialogOpen ? 'none' : 'block';
+    }
 
     if (dialogOpen) {
-      document.querySelectorAll(DIALOG_SELECTOR).forEach((d) => {
+      document.querySelectorAll(getDialogSelector()).forEach((d) => {
         let cur = d;
         while (cur && cur !== document.body) {
           cur.removeAttribute('data-vs-away');
@@ -918,6 +1330,13 @@
           cur = cur.parentElement;
         }
       });
+
+      const sheet = state.commentsMode ? findOpenCommentSheet() : null;
+      if (sheet) {
+        applyCommentSheetNow(sheet);
+      } else if (!state.commentsMode) {
+        clearCommentSheetMarks();
+      }
     }
   }
 
@@ -928,6 +1347,7 @@
       stripVideoClasses(prevVideo);
       try {
         prevVideo.pause();
+        prevVideo.preload = 'none';
       } catch (_) {}
     }
     if (nextVideo && nextVideo === state.stageVideo) {
@@ -1590,6 +2010,136 @@
     setTimeout(syncYtLikeState, 420);
   }
 
+  function findCommentButton() {
+    const kind = hostKind();
+    if (kind === 'tt') {
+      const ttBtn =
+        document.querySelector('[data-e2e="anchoring-chrome-host"] [data-e2e="comment-icon"]') ||
+        document.querySelector('[data-e2e="comment-icon"]') ||
+        document.querySelector('[data-e2e="browse-comment-icon"]') ||
+        document.querySelector('button[aria-label*="comment" i], button[aria-label*="yorum" i]');
+      if (ttBtn) return ttBtn.closest('button, [role="button"]') || ttBtn;
+      return null;
+    }
+    if (kind === 'yt') {
+      const roots = [findYtActiveRenderer(), document];
+      const ytSels = [
+        '#comments-button button',
+        '#comments-button [role="button"]',
+        'button[aria-label*="comment" i]',
+        'button[aria-label*="yorum" i]',
+        'button[aria-label*="kommentar" i]',
+        'button[aria-label*="コメント" i]',
+      ];
+      for (const root of roots) {
+        if (!root) continue;
+        for (const sel of ytSels) {
+          const hit = root.querySelector(sel);
+          if (hit) return hit.closest('button, [role="button"]') || hit;
+        }
+      }
+      return null;
+    }
+    return findActionButtonNearActiveReel(
+      ['yorum', 'comment', 'kommentar', 'コメント'],
+      ['svg[aria-label*="Yorum" i]', 'svg[aria-label*="Comment" i]']
+    );
+  }
+
+  function openCommentsDrawer() {
+    const kind = hostKind();
+    const target = findCommentButton();
+    const existingInlineTt = kind === 'tt' && isTikTokPermalinkPage();
+    if (!target && !existingInlineTt) return;
+    if (state.hudEls?.statsPop) {
+      state.hudEls.statsPop.classList.remove('open');
+    }
+    state.dmGraceUntil = Date.now() + 1100;
+    state.dialogWasOpen = true;
+    state.commentsMode = true;
+    document.documentElement?.classList.add('vs-dialog-open', 'vs-comment-open');
+    const hudHost = document.getElementById('vibescroll-hud-host');
+    if (hudHost) hudHost.style.display = 'none';
+    const topHost = document.getElementById('vibescroll-top-host');
+    if (topHost) topHost.style.display = 'none';
+    const friendsBadge = document.getElementById('vibescroll-friends-badge');
+    if (friendsBadge) friendsBadge.style.display = 'none';
+    const backHost = ensureDialogBackButton();
+    if (backHost) backHost.style.display = 'block';
+
+    // TikTok single-video permalinks already render the comment list inline in DOM — promote it directly
+    if (existingInlineTt) {
+      const inlineSheet = findOpenCommentSheet();
+      if (inlineSheet) {
+        applyCommentSheetNow(inlineSheet);
+        return;
+      }
+    }
+
+    // Catch the newly mounted comment drawer on the exact mutation frame (zero jump)
+    let sheetObs = null;
+    if (document.body) {
+      sheetObs = new MutationObserver(() => {
+        if (!state.commentsMode) {
+          sheetObs?.disconnect();
+          return;
+        }
+        const sheet = findOpenCommentSheet();
+        if (sheet) {
+          applyCommentSheetNow(sheet);
+          sheetObs?.disconnect();
+        }
+      });
+      sheetObs.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['visibility', 'class', 'style'] });
+      setTimeout(() => sheetObs?.disconnect(), 1800);
+    }
+
+    if (target) {
+      if (kind === 'tt') {
+        clickTikTokTarget(target);
+      } else if (kind === 'yt') {
+        // Unmask button ancestors briefly so YouTube's Polymer/Wiz visibility checks accept the click
+        const unmasked = [];
+        let cur = target;
+        while (cur && cur !== document.body) {
+          if (cur.getAttribute('data-vs-away') === '1') {
+            cur.removeAttribute('data-vs-away');
+            unmasked.push(cur);
+          }
+          cur = cur.parentElement;
+        }
+        const prevPe = target.style.pointerEvents;
+        target.style.pointerEvents = 'auto';
+        try {
+          target.focus?.();
+          target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, composed: true, view: window }));
+        } catch (_) {
+          try { target.click(); } catch (_) {}
+        }
+        target.style.pointerEvents = prevPe;
+        setTimeout(() => {
+          for (const el of unmasked) {
+            if (el.isConnected && !el.closest('[data-vs-comment-sheet="1"]')) {
+              el.setAttribute('data-vs-away', '1');
+            }
+          }
+        }, 120);
+      } else {
+        clickNativeSafely(target);
+      }
+    }
+    setTimeout(() => {
+      const s = findOpenCommentSheet();
+      if (s && state.commentsMode) applyCommentSheetNow(s);
+      syncDialogVisibility();
+    }, 80);
+    setTimeout(() => {
+      const s = findOpenCommentSheet();
+      if (s && state.commentsMode) applyCommentSheetNow(s);
+      syncDialogVisibility();
+    }, 280);
+  }
+
   function findLikeButton() {
     if (hostKind() === 'tt') return findTikTokAction('like');
     if (hostKind() === 'yt') return findYtAction('like');
@@ -1721,8 +2271,12 @@
     let comments = '';
 
     if (kind === 'tt') {
-      likes = (document.querySelector('[data-e2e="like-count"]')?.textContent || '').trim();
-      comments = (document.querySelector('[data-e2e="comment-count"]')?.textContent || '').trim();
+      likes = (
+        document.querySelector('[data-e2e="like-count"], [data-e2e="browse-like-count"]')?.textContent || ''
+      ).trim();
+      comments = (
+        document.querySelector('[data-e2e="comment-count"], [data-e2e="browse-comment-count"]')?.textContent || ''
+      ).trim();
     } else if (kind === 'yt') {
       const root = findYtActiveRenderer();
       const likeWrap = root.querySelector('#like-button, like-button-view-model');
@@ -1923,9 +2477,7 @@
           window.location.href = `https://vibescroll.internal/set-platform?p=${item.id}`;
           return;
         }
-        // Switch single view to target platform via Rust pane coordinator
-        state.navigating = true;
-        showSplash();
+        // Switch single view to target platform via Rust pane coordinator (warm panes swap instantly)
         pauseAndMute();
         window.location.href = `https://vibescroll.internal/set-platform?p=${item.id}`;
       });
@@ -1964,6 +2516,89 @@
 
       pill.appendChild(wrap);
     });
+
+    // Green Friends DM feed button (for Instagram & TikTok) with red unread badge + hover +/−
+    const hasSocial = list.some((it) => it.id === 'instagram' || it.id === 'tiktok');
+    if (hasSocial || state.friendsMode) {
+      pill.appendChild(domEl('span', { class: 'pill-sep' }));
+      const isFriendsMe = me === 'friends';
+      const isFriendsOpen = activeSet.has('friends');
+      const fWrap = domEl('div', {
+        class: `tab-wrap friends-wrap${isFriendsMe ? ' is-friends-me' : ''}${isFriendsOpen && !isFriendsMe ? ' is-friends-peer' : ''}`,
+      });
+
+      const fBtn = domEl(
+        'button',
+        {
+          class: `tab-btn friends-btn${isFriendsMe ? ' active' : ''}`,
+          type: 'button',
+          title: tHud('friendsTitle'),
+        },
+        [
+          svgEl(
+            'svg',
+            { class: 'friends-ico', viewBox: '0 0 24 24' },
+            [
+              svgEl('path', { d: 'M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2' }),
+              svgEl('circle', { cx: 8.5, cy: 7, r: 4 }),
+              svgEl('line', { x1: 20, y1: 8, x2: 20, y2: 14 }),
+              svgEl('line', { x1: 23, y1: 11, x2: 17, y2: 11 }),
+            ]
+          ),
+        ]
+      );
+
+      if (state.friendsUnread > 0) {
+        const badgeText = state.friendsUnread > 9 ? '9+' : String(state.friendsUnread);
+        fBtn.appendChild(domEl('span', { class: 'unread-dot', text: badgeText }));
+      }
+
+      fBtn.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        ev.stopImmediatePropagation();
+        if (state.navigating) return;
+        if (isFriendsMe) {
+          window.location.href = 'https://vibescroll.internal/friends-refresh';
+          return;
+        }
+        pauseAndMute();
+        window.location.href = 'https://vibescroll.internal/set-platform?p=friends';
+      });
+      fWrap.appendChild(fBtn);
+
+      if (!isFriendsOpen && activeSet.size < 3) {
+        const addF = domEl('button', {
+          class: 'split-btn add-friends',
+          type: 'button',
+          title: tHud('addStream'),
+          text: '+',
+        });
+        addF.addEventListener('click', (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          ev.stopImmediatePropagation();
+          window.location.href = 'https://vibescroll.internal/add-pane?p=friends';
+        });
+        fWrap.appendChild(addF);
+      } else if (isFriendsOpen && isMulti) {
+        const rmF = domEl('button', {
+          class: 'split-btn remove',
+          type: 'button',
+          title: tHud('removeStream'),
+          text: '−',
+        });
+        rmF.addEventListener('click', (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          ev.stopImmediatePropagation();
+          window.location.href = 'https://vibescroll.internal/remove-pane?p=friends';
+        });
+        fWrap.appendChild(rmF);
+      }
+
+      pill.appendChild(fWrap);
+    }
   }
 
   function ensureTopSwitcher() {
@@ -2069,6 +2704,71 @@
         .split-btn.remove:hover {
           background: #ef4444;
         }
+        .pill-sep {
+          width: 1px;
+          height: 14px;
+          background: rgba(255, 255, 255, 0.16);
+          margin: 0 2px;
+        }
+        .friends-wrap {
+          background: rgba(34, 197, 94, 0.16);
+          box-shadow: inset 0 0 0 1px rgba(34, 197, 94, 0.38);
+        }
+        .friends-wrap:hover {
+          background: rgba(34, 197, 94, 0.28);
+        }
+        .friends-wrap.is-friends-me {
+          background: #22c55e;
+          box-shadow: 0 0 12px rgba(34, 197, 94, 0.55);
+        }
+        .friends-wrap.is-friends-peer {
+          background: rgba(34, 197, 94, 0.32);
+          box-shadow: inset 0 0 0 1px rgba(74, 222, 128, 0.7);
+        }
+        .friends-btn {
+          position: relative;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          padding: 4px 8px;
+          color: #4ade80;
+        }
+        .friends-wrap.is-friends-me .friends-btn {
+          color: #052e16;
+        }
+        .friends-ico {
+          width: 14px;
+          height: 14px;
+          stroke: currentColor;
+          fill: none;
+          stroke-width: 2.1;
+          stroke-linecap: round;
+          stroke-linejoin: round;
+        }
+        .unread-dot {
+          position: absolute;
+          top: -4px;
+          right: -4px;
+          min-width: 14px;
+          height: 14px;
+          padding: 0 3px;
+          border-radius: 999px;
+          background: #ef4444;
+          color: #ffffff;
+          font-size: 9px;
+          font-weight: 700;
+          line-height: 14px;
+          text-align: center;
+          box-shadow: 0 0 0 1.5px rgba(14, 14, 17, 0.95), 0 2px 6px rgba(239, 68, 68, 0.7);
+        }
+        .split-btn.add-friends {
+          background: rgba(34, 197, 94, 0.32);
+          color: #bbf7d0;
+        }
+        .split-btn.add-friends:hover {
+          background: #22c55e;
+          color: #052e16;
+        }
       `
     );
 
@@ -2112,7 +2812,6 @@
 
     state.hudEls.muteBtn.dataset.muted = isMuted ? '1' : '0';
     state.hudEls.volSlider.value = String(displayVol);
-    state.hudEls.volPct.textContent = `${displayVol}%`;
 
     const isFast = state.playbackRate >= 1.75;
     state.hudEls.speedBtn.textContent = isFast ? '2x' : '1x';
@@ -2127,6 +2826,314 @@
       state.hudEls.lockBtn.style.display = state.aiMode ? '' : 'none';
       state.hudEls.lockBtn.dataset.locked = isLocked ? '1' : '0';
       state.hudEls.lockBtn.title = isLocked ? tHud('lockAuto') : tHud('lockOpen');
+    }
+  }
+
+  function ensureFriendsSenderBadge() {
+    if (!document.body) return;
+    let host = document.getElementById('vibescroll-friends-badge');
+    if (!state.friendsMode || !state.friendsMeta) {
+      if (host) host.style.display = 'none';
+      return;
+    }
+    if (!host) {
+      host = document.createElement('div');
+      host.id = 'vibescroll-friends-badge';
+      host.style.position = 'fixed';
+      host.style.left = '12px';
+      host.style.bottom = '86px';
+      host.style.zIndex = '2147483644';
+      host.style.pointerEvents = 'auto';
+
+      const shadow = host.attachShadow({ mode: 'open' });
+      appendStyle(
+        shadow,
+        `
+          .card {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 5px 6px 5px 6px;
+            border-radius: 999px;
+            background: rgba(14, 14, 18, 0.84);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+            font-family: "Segoe UI", system-ui, sans-serif;
+            color: #ffffff;
+          }
+          .avatar-wrap {
+            position: relative;
+            width: 30px;
+            height: 30px;
+            flex-shrink: 0;
+          }
+          .avatar-img,
+          .avatar-fallback {
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            object-fit: cover;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #27272a;
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            color: #f4f4f5;
+            font-size: 12px;
+            font-weight: 700;
+            text-transform: uppercase;
+          }
+          .plat-dot {
+            position: absolute;
+            right: -2px;
+            bottom: -2px;
+            width: 15px;
+            height: 15px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border: 1.5px solid #101014;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.65);
+          }
+          .plat-dot.ig {
+            background: linear-gradient(135deg, #f58529, #dd2a7b 55%, #8134af);
+          }
+          .plat-dot.tt {
+            background: #09090b;
+          }
+          .plat-dot svg {
+            width: 9px;
+            height: 9px;
+            stroke: #ffffff;
+            fill: none;
+            stroke-width: 2.3;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+          }
+          .txt {
+            display: flex;
+            flex-direction: column;
+            line-height: 1.18;
+            padding-right: 2px;
+          }
+          .via {
+            font-size: 11.5px;
+            font-weight: 700;
+            color: #f4f4f5;
+            max-width: 132px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+          }
+          .sub {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            font-size: 10px;
+            color: #a1a1aa;
+            font-weight: 600;
+          }
+          .sub .cnt {
+            color: #4ade80;
+          }
+          .watched-btn {
+            all: unset;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 5px 10px;
+            border-radius: 999px;
+            background: rgba(34, 197, 94, 0.22);
+            border: 1px solid rgba(74, 222, 128, 0.45);
+            color: #86efac;
+            font-size: 11px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: background 0.14s ease, color 0.14s ease, transform 0.08s ease;
+            flex-shrink: 0;
+          }
+          .watched-btn:hover {
+            background: #22c55e;
+            border-color: #22c55e;
+            color: #052e16;
+          }
+          .watched-btn:active {
+            transform: scale(0.94);
+          }
+          .watched-btn svg {
+            width: 12px;
+            height: 12px;
+            stroke: currentColor;
+            fill: none;
+            stroke-width: 2.6;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+          }
+        `
+      );
+      shadow.appendChild(domEl('div', { class: 'card', id: 'fCard' }));
+      document.body.appendChild(host);
+    }
+
+    host.style.display = state.dialogWasOpen ? 'none' : 'block';
+    const card = host.shadowRoot?.getElementById('fCard');
+    if (!card) return;
+    while (card.firstChild) card.removeChild(card.firstChild);
+
+    const isTt = state.friendsMeta.platform === 'tiktok';
+    const senderName = String(state.friendsMeta.sender || 'friend').replace(/^@/, '');
+    const initial = (senderName.match(/[A-Za-z0-9\u00C0-\u024F]/) || ['?'])[0];
+    const avatarUrl = String(state.friendsMeta.avatar || '');
+
+    const avatarWrap = domEl('div', { class: 'avatar-wrap' });
+    if (avatarUrl && avatarUrl.startsWith('https://')) {
+      const img = domEl('img', { class: 'avatar-img', src: avatarUrl, alt: senderName, referrerpolicy: 'no-referrer' });
+      img.addEventListener('error', () => {
+        img.replaceWith(domEl('div', { class: 'avatar-fallback', text: initial }));
+      });
+      avatarWrap.appendChild(img);
+    } else {
+      avatarWrap.appendChild(domEl('div', { class: 'avatar-fallback', text: initial }));
+    }
+
+    const platDot = domEl('div', { class: `plat-dot ${isTt ? 'tt' : 'ig'}`, title: isTt ? 'TikTok' : 'Instagram' }, [
+      isTt
+        ? svgEl('svg', { viewBox: '0 0 24 24' }, [
+            svgEl('path', { d: 'M9 12a4 4 0 1 0 4 4V4a5 5 0 0 0 5 5' }),
+          ])
+        : svgEl('svg', { viewBox: '0 0 24 24' }, [
+            svgEl('rect', { x: 2, y: 2, width: 20, height: 20, rx: 5, ry: 5 }),
+            svgEl('circle', { cx: 12, cy: 12, r: 4 }),
+            svgEl('circle', { cx: 17.5, cy: 6.5, r: 0.9 }),
+          ]),
+    ]);
+    avatarWrap.appendChild(platDot);
+
+    const senderLabel = /\s/.test(senderName) ? senderName : `@${senderName}`;
+    const txt = domEl('div', { class: 'txt' }, [
+      domEl('span', { class: 'via', text: `via ${senderLabel}` }),
+      domEl('span', { class: 'sub' }, [
+        domEl('span', { text: isTt ? 'TikTok' : 'Instagram' }),
+        domEl('span', { text: '·' }),
+        domEl('span', {
+          class: 'cnt',
+          text: `${state.friendsMeta.index || 1} / ${state.friendsMeta.total || 1}`,
+        }),
+      ]),
+    ]);
+
+    const watchedBtn = domEl('button', { class: 'watched-btn', type: 'button', title: tHud('markWatched') }, [
+      svgEl('svg', { viewBox: '0 0 24 24' }, [
+        svgEl('polyline', { points: '20 6 9 17 4 12' }),
+      ]),
+      domEl('span', { text: tHud('markWatched') }),
+    ]);
+    watchedBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+    watchedBtn.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      ev.stopImmediatePropagation();
+      if (state.navigating) return;
+      state.navigating = true;
+      setLoadingIndicator(true);
+      pauseAndMute();
+      window.location.href = 'https://vibescroll.internal/friends-mark-watched';
+    });
+
+    card.append(avatarWrap, txt, watchedBtn);
+  }
+
+  async function syncInstagramDms(force) {
+    if (hostKind() !== 'ig' || isAuthOrGatePage()) return;
+    const now = Date.now();
+    if (!force && now - state.igDmLastSyncAt < 25000) return;
+    state.igDmLastSyncAt = now;
+    try {
+      const csrfMatch = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
+      const csrf = csrfMatch ? decodeURIComponent(csrfMatch[1]) : '';
+      const headers = {
+        'X-IG-App-ID': '936619743392459',
+        'X-Requested-With': 'XMLHttpRequest',
+        'X-ASBD-ID': '129477',
+      };
+      if (csrf) headers['X-CSRFToken'] = csrf;
+
+      const res = await fetch(
+        '/api/v1/direct_v2/inbox/?visual_message_return_type=unseen&thread_message_limit=20&persistentBadging=true&limit=20',
+        {
+          credentials: 'include',
+          headers,
+        }
+      );
+      if (!res.ok) {
+        window.location.href = `https://vibescroll.internal/dm-diag?note=${encodeURIComponent(`ig:http_${res.status}`)}`;
+        return;
+      }
+      const data = await res.json();
+      const myPk = String(data?.viewer?.pk || data?.viewer?.id || '');
+      const threads = data?.inbox?.threads || [];
+      const found = [];
+      const typeSet = new Set();
+
+      const extractReelUrl = (it) => {
+        if (it.clip?.clip?.code) return `https://www.instagram.com/reel/${it.clip.clip.code}/`;
+        if (it.media_share?.code && (it.media_share.media_type === 2 || it.media_share.product_type === 'clips')) {
+          return `https://www.instagram.com/reel/${it.media_share.code}/`;
+        }
+        if (it.reel_share?.media?.code) return `https://www.instagram.com/reel/${it.reel_share.media.code}/`;
+        if (it.felix_share?.video?.code) return `https://www.instagram.com/reel/${it.felix_share.video.code}/`;
+        const xmaList = [
+          ...(Array.isArray(it.xma_media_share) ? it.xma_media_share : []),
+          ...(Array.isArray(it.xma_reel_share) ? it.xma_reel_share : []),
+          ...(Array.isArray(it.xma_clip) ? it.xma_clip : []),
+        ];
+        for (const x of xmaList) {
+          const u = x?.target_url || x?.playable_url || x?.preview_url || '';
+          const m = String(u).match(/instagram\.com\/(?:reel|reels|p)\/([A-Za-z0-9_-]{5,})/);
+          if (m) return `https://www.instagram.com/reel/${m[1]}/`;
+        }
+        const raw = JSON.stringify(it);
+        const m = raw.match(/instagram\.com\\?\/(?:reel|reels)\\?\/([A-Za-z0-9_-]{5,})/);
+        if (m) return `https://www.instagram.com/reel/${m[1]}/`;
+        return '';
+      };
+
+      for (const th of threads) {
+        const users = {};
+        for (const u of th.users || []) {
+          users[String(u.pk || u.id)] = u.username || u.full_name || 'friend';
+        }
+        for (const it of th.items || []) {
+          if (it.item_type) typeSet.add(String(it.item_type));
+          const senderId = String(it.user_id || '');
+          if (myPk && senderId === myPk) continue;
+          const sender = users[senderId] || th.thread_title || 'friend';
+          const url = extractReelUrl(it);
+          if (!url) continue;
+          const ts = Math.floor(Number(it.timestamp || 0) / 1000) || Date.now();
+          found.push({
+            id: String(it.item_id || url),
+            sender,
+            url,
+            ts,
+          });
+        }
+      }
+      const diag = `ig:ok/t=${threads.length}/f=${found.length}/types=${Array.from(typeSet).slice(0, 8).join(',')}`;
+      window.location.href = `https://vibescroll.internal/dm-diag?note=${encodeURIComponent(diag)}`;
+      let idx = 0;
+      const sendNext = () => {
+        if (idx >= found.length) return;
+        const x = found[idx++];
+        window.location.href = `https://vibescroll.internal/dm-ingest?p=instagram&id=${encodeURIComponent(x.id)}&sender=${encodeURIComponent(x.sender)}&url=${encodeURIComponent(x.url)}&ts=${encodeURIComponent(String(x.ts))}`;
+        setTimeout(sendNext, 28);
+      };
+      setTimeout(sendNext, 40);
+    } catch (e) {
+      window.location.href = `https://vibescroll.internal/dm-diag?note=${encodeURIComponent(`ig:err_${String(e?.name || 'ex')}`)}`;
     }
   }
 
@@ -2230,18 +3237,18 @@
         }
         .stats-pop {
           position: absolute;
-          bottom: 72px;
+          bottom: 64px;
           left: 0;
           display: flex;
           align-items: center;
-          gap: 10px;
-          padding: 6px 12px;
+          gap: 6px;
+          padding: 5px 8px 5px 11px;
           border-radius: 999px;
-          background: rgba(14, 14, 18, 0.9);
-          border: 1px solid rgba(255, 255, 255, 0.13);
+          background: rgba(14, 14, 18, 0.92);
+          border: 1px solid rgba(255, 255, 255, 0.14);
           backdrop-filter: blur(18px);
           -webkit-backdrop-filter: blur(18px);
-          box-shadow: 0 10px 26px rgba(0, 0, 0, 0.52);
+          box-shadow: 0 10px 26px rgba(0, 0, 0, 0.56);
           pointer-events: none;
           opacity: 0;
           transform: translateY(7px) scale(0.92);
@@ -2251,6 +3258,7 @@
         .stats-pop.open {
           opacity: 1;
           transform: translateY(0) scale(1);
+          pointer-events: auto;
         }
         .stat-item {
           display: flex;
@@ -2279,8 +3287,29 @@
         .stats-pop[data-plat="yt"] .ico-heart { display: none; }
         .stats-pop[data-plat="yt"] .ico-thumb { display: block; }
         .stat-like span { color: #ffffff; }
-        .stat-comment { color: #d4d4d8; }
-        .stat-comment svg { stroke: #a1a1aa; }
+        .stat-comment {
+          all: unset;
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          padding: 3px 8px;
+          border-radius: 999px;
+          font-size: 11.5px;
+          font-weight: 600;
+          color: #e4e4e7;
+          font-variant-numeric: tabular-nums;
+          cursor: pointer;
+          transition: background 0.12s ease, color 0.12s ease, transform 0.08s ease;
+        }
+        .stat-comment:hover {
+          background: rgba(255, 255, 255, 0.16);
+          color: #ffffff;
+        }
+        .stat-comment:active {
+          transform: scale(0.94);
+        }
+        .stat-comment svg { stroke: #d4d4d8; width: 13px; height: 13px; flex-shrink: 0; }
+        .stat-comment:hover svg { stroke: #ffffff; }
         .stat-sep {
           width: 1px;
           height: 11px;
@@ -2436,13 +3465,13 @@
         }
         .vol-group:hover .vol-drawer,
         .vol-group.dragging .vol-drawer {
-          width: 82px;
+          width: 64px;
           opacity: 1;
         }
         #volSlider {
           -webkit-appearance: none;
           appearance: none;
-          width: 54px;
+          width: 58px;
           height: 4px;
           border-radius: 999px;
           background: rgba(255, 255, 255, 0.25);
@@ -2460,13 +3489,6 @@
         }
         #volSlider::-webkit-slider-thumb:hover {
           background: var(--vs-accent, #f472b6);
-        }
-        #volPct {
-          font-size: 10px;
-          color: #d4d4d8;
-          min-width: 24px;
-          text-align: right;
-          font-variant-numeric: tabular-nums;
         }
         .sep {
           width: 1px;
@@ -2507,7 +3529,7 @@
           domEl('span', { id: 'statLikes', text: '—' }),
         ]),
         domEl('span', { class: 'stat-sep' }),
-        domEl('div', { class: 'stat-item stat-comment' }, [
+        domEl('button', { class: 'stat-comment', id: 'statCommentBtn', type: 'button', title: tHud('openComments') }, [
           icon(null, [
             svgEl('path', {
               d: 'M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z',
@@ -2632,10 +3654,9 @@
               min: 0,
               max: 100,
               step: 1,
-              value: 70,
+              value: 35,
               'aria-label': 'Volume',
             }),
-            domEl('span', { id: 'volPct', text: '70%' }),
           ]),
         ]),
       ]),
@@ -2669,7 +3690,6 @@
     const volGroup = shadow.getElementById('volGroup');
     const muteBtn = shadow.getElementById('muteBtn');
     const volSlider = shadow.getElementById('volSlider');
-    const volPct = shadow.getElementById('volPct');
 
     state.hudEls = {
       dock,
@@ -2699,7 +3719,6 @@
       volGroup,
       muteBtn,
       volSlider,
-      volPct,
     };
 
     const stop = (ev) => {
@@ -2744,14 +3763,32 @@
       });
     }
 
-    likeBtn.addEventListener('pointerenter', () => {
+    const openStatsPop = () => {
+      clearTimeout(state.statsCloseTimer);
       if (state.shareOpen) return;
       updateHoverStats();
       statsPop.classList.add('open');
-    });
-    likeBtn.addEventListener('pointerleave', () => {
-      statsPop.classList.remove('open');
-    });
+    };
+    const scheduleCloseStatsPop = () => {
+      clearTimeout(state.statsCloseTimer);
+      state.statsCloseTimer = setTimeout(() => {
+        statsPop.classList.remove('open');
+      }, 240);
+    };
+
+    likeBtn.addEventListener('pointerenter', openStatsPop);
+    likeBtn.addEventListener('pointerleave', scheduleCloseStatsPop);
+    statsPop.addEventListener('pointerenter', () => clearTimeout(state.statsCloseTimer));
+    statsPop.addEventListener('pointerleave', scheduleCloseStatsPop);
+
+    const statCommentBtn = shadow.getElementById('statCommentBtn');
+    if (statCommentBtn) {
+      statCommentBtn.addEventListener('click', (ev) => {
+        stop(ev);
+        clearTimeout(state.statsCloseTimer);
+        openCommentsDrawer();
+      });
+    }
 
     likeBtn.addEventListener('click', (ev) => {
       stop(ev);
@@ -2893,7 +3930,7 @@
       const currentlyMuted = state.userMuted || state.volume <= 0.001;
       if (currentlyMuted) {
         state.userMuted = false;
-        state.volume = state.lastNonZeroVolume || 0.7;
+        state.volume = state.lastNonZeroVolume || 0.35;
       } else {
         if (state.volume > 0.02) state.lastNonZeroVolume = state.volume;
         state.userMuted = true;
@@ -2934,16 +3971,91 @@
     syncHudIcons();
   }
 
+  function showPlayPauseFx(isPaused) {
+    if (!document.body) return;
+    let host = document.getElementById('vibescroll-play-fx');
+    if (!host) {
+      host = document.createElement('div');
+      host.id = 'vibescroll-play-fx';
+      host.style.position = 'fixed';
+      host.style.top = '50%';
+      host.style.left = '50%';
+      host.style.transform = 'translate(-50%, -50%)';
+      host.style.zIndex = '2147483643';
+      host.style.pointerEvents = 'none';
+      const shadow = host.attachShadow({ mode: 'open' });
+      appendStyle(
+        shadow,
+        `
+          .burst {
+            width: 66px;
+            height: 66px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(12, 12, 16, 0.72);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+            opacity: 0;
+            will-change: transform, opacity;
+          }
+          svg {
+            width: 28px;
+            height: 28px;
+            fill: #ffffff;
+            stroke: none;
+          }
+        `
+      );
+      shadow.appendChild(domEl('div', { class: 'burst', id: 'fxBurst' }));
+      document.body.appendChild(host);
+    }
+
+    const burst = host.shadowRoot?.getElementById('fxBurst');
+    if (!burst) return;
+    while (burst.firstChild) burst.removeChild(burst.firstChild);
+    burst.appendChild(
+      isPaused
+        ? svgEl('svg', { viewBox: '0 0 24 24' }, [
+            svgEl('rect', { x: 6, y: 4, width: 4.5, height: 16, rx: 1.4 }),
+            svgEl('rect', { x: 13.5, y: 4, width: 4.5, height: 16, rx: 1.4 }),
+          ])
+        : svgEl('svg', { viewBox: '0 0 24 24' }, [
+            svgEl('polygon', { points: '7,4 20,12 7,20' }),
+          ])
+    );
+
+    if (state.playFxAnim) {
+      try { state.playFxAnim.cancel(); } catch (_) {}
+    }
+    if (typeof burst.animate === 'function') {
+      state.playFxAnim = burst.animate(
+        [
+          { transform: 'scale(0.7)', opacity: 0 },
+          { transform: 'scale(1)', opacity: 1, offset: 0.22 },
+          { transform: 'scale(1.06)', opacity: 0.92, offset: 0.55 },
+          { transform: 'scale(1.34)', opacity: 0 },
+        ],
+        { duration: 480, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' }
+      );
+    }
+  }
+
   function togglePlayPause() {
     const v = state.stageVideo || pickBestVideo();
     if (!v) return;
     if (v.paused) {
       state.userPaused = false;
       safePlayVideo(v);
+      showPlayPauseFx(false);
     } else {
       state.userPaused = true;
       setLoadingIndicator(false);
       v.pause();
+      showPlayPauseFx(true);
     }
   }
 
@@ -3051,6 +4163,17 @@
       state.hudEls.statsPop?.classList.remove('open');
     }
 
+    if (state.friendsMode) {
+      state.navigating = true;
+      setLoadingIndicator(true);
+      pauseAndMute();
+      window.location.href =
+        state.pendingDirection >= 0
+          ? 'https://vibescroll.internal/friends-next'
+          : 'https://vibescroll.internal/friends-prev';
+      return;
+    }
+
     if (hostKind() === 'yt') {
       navigateYtShorts(state.pendingDirection);
       return;
@@ -3151,6 +4274,10 @@
         ev.preventDefault();
         ev.stopPropagation();
         ev.stopImmediatePropagation();
+        if (state.commentsMode && state.dialogWasOpen) {
+          closeOpenSiteDialogs();
+          return;
+        }
         togglePlayPause();
       }
     },
@@ -3236,18 +4363,23 @@
 
   function resumePlayback(unmute) {
     state.hidden = false;
+    state.navigating = false;
     state.userPaused = false;
     if (typeof unmute === 'boolean') {
       state.unmuteOnShow = unmute;
     }
     ensureTopSwitcher();
+    ensureFriendsSenderBadge();
     ensureBottomDock();
     refreshStageIfNeeded();
     const v = state.stageVideo || pickBestVideo();
     if (!v) {
-      if (!isAuthOrGatePage()) showSplash();
+      if (!isAuthOrGatePage() && !state.friendsMode) showSplash();
+      else setLoadingIndicator(true);
       return;
     }
+    dismissSplash(true);
+    setLoadingIndicator(false);
     syncSiteViewportToVideo(v);
     safePlayVideo(v);
     syncHudIcons();
@@ -3260,9 +4392,10 @@
       const el = ev.target;
       if (el !== state.stageVideo || state.hidden) return;
       const wantMuted = desiredMuted();
-      if (el.muted !== wantMuted || Math.abs(el.volume - state.volume) > 0.02) {
+      const targetVol = perceptualVolume(state.volume);
+      if (el.muted !== wantMuted || Math.abs(el.volume - targetVol) > 0.02) {
         try {
-          el.volume = state.volume;
+          el.volume = targetVol;
           el.muted = wantMuted;
         } catch (_) {}
       }
@@ -3383,6 +4516,7 @@
     ensureStageStyle();
     ensureDomObserver();
     ensureTopSwitcher();
+    ensureFriendsSenderBadge();
     ensureBottomDock();
     refreshStageIfNeeded();
     syncDialogVisibility();
@@ -3394,16 +4528,19 @@
   } else {
     maintain();
   }
-  window.addEventListener('load', maintain);
+  window.addEventListener('load', () => {
+    maintain();
+  });
 
   let tick = 0;
   setInterval(() => {
     if (state.hidden && !state.splashVisible) return;
     tick++;
-    syncDialogVisibility();
-    updateProgressBar();
-    const earlyBoot = Date.now() - state.bootAt < 6000 || state.splashVisible;
-    if (earlyBoot || tick % 4 === 0) {
+    const earlyBoot = Date.now() - state.bootAt < 5000 || state.splashVisible;
+    if (earlyBoot || state.dialogWasOpen || state.commentsMode || Date.now() < state.dmGraceUntil || tick % 3 === 0) {
+      syncDialogVisibility();
+    }
+    if (earlyBoot || tick % 8 === 0) {
       maintain();
     }
 
@@ -3434,8 +4571,7 @@
     const cur = v.currentTime || 0;
     const dur = v.duration;
 
-    // Stall / frozen buffer watchdog: if user didn't pause and playback didn't advance for ~1s,
-    // re-center Instagram's IntersectionObserver and re-trigger playback.
+    // Stall / frozen buffer watchdog
     if (!state.userPaused) {
       const progressed = Math.abs(cur - state.lastTime) > 0.02;
       if (progressed) {
@@ -3443,12 +4579,12 @@
         setLoadingIndicator(false);
       } else {
         state.stallTicks++;
-        if (state.stallTicks >= 3 && (v.readyState < 3 || v.paused)) {
+        if (state.stallTicks >= 2 && (v.readyState < 3 || v.paused)) {
           setLoadingIndicator(true);
         }
-        if (state.stallTicks >= 5 && Date.now() - state.lastRecoverAt > 1800) {
+        if (state.stallTicks >= 4 && Date.now() - state.lastRecoverAt > 1800) {
           state.lastRecoverAt = Date.now();
-          state.stallTicks = 2;
+          state.stallTicks = 1;
           syncSiteViewportToVideo(v);
           safePlayVideo(v);
         }
@@ -3472,14 +4608,16 @@
     if (loopedBack || ended) {
       navigateFeed(1);
     }
-  }, 250);
+  }, 400);
 
   window.__VIBESCROLL__ = {
     pauseAndMute,
     resumePlayback,
     showSplash,
     dismissSplash,
+    syncInstagramDms,
     nextVideo: () => navigateFeed(1),
+    navigate: (dir) => navigateFeed(dir >= 0 ? 1 : -1),
     setAutoScroll(enabled) {
       state.autoScroll = Boolean(enabled);
       syncHudIcons();
@@ -3502,6 +4640,8 @@
       if (!patch || typeof patch !== 'object') return;
       if (Array.isArray(patch.visiblePlatforms)) state.visiblePlatforms = patch.visiblePlatforms;
       if (Array.isArray(patch.activePanes)) state.activePanes = patch.activePanes;
+      if (typeof patch.friendsUnread === 'number') state.friendsUnread = patch.friendsUnread;
+      if (patch.friendsMeta !== undefined) state.friendsMeta = patch.friendsMeta;
       if (typeof patch.isAudioOwner === 'boolean') state.isAudioOwner = patch.isAudioOwner;
       if (typeof patch.aiMode === 'boolean') state.aiMode = patch.aiMode;
       if (typeof patch.autoScroll === 'boolean') state.autoScroll = patch.autoScroll;
@@ -3525,6 +4665,7 @@
       if (v && !state.hidden) applyMediaPrefs(v);
       applyThemeToDom();
       renderTopSwitcher();
+      ensureFriendsSenderBadge();
       syncHudIcons();
     },
     setVolume(level) {

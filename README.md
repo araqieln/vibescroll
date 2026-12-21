@@ -23,10 +23,14 @@
 Watching Reels, TikTok, or Shorts on desktop usually means heavy browser tabs full of sidebars, clutter, inconsistent scrolling, and constant Alt-Tabbing.
 
 VibeScroll gives you a dedicated native desktop mini-player:
-- **Clean full-bleed vertical video** — strips sidebars, nav chrome, and feed clutter automatically while leaving login & 2FA screens untouched.
-- **Multi-Stream Split View (1x / 2x / 3x)** — hover any inactive platform tab in the top bar and click **`+`** to stream two or three platforms side-by-side simultaneously, each auto-scrolling independently. Hover and click **`−`** to shrink back to 1 pane.
+- **Clean full-bleed vertical video** — strips sidebars, nav chrome, and feed clutter automatically while leaving login & 2FA screens untouched, with YouTube-style center Play/Pause animations and a perceptual volume curve.
+- **Unified Friends DM Feed (`👥`)** — collects incoming Instagram & TikTok DM videos (including group chats, strictly excluding your own sent videos) into a single smooth feed with sender avatar + platform logo badge, zero-splash pre-warmed switching, red unread badge, and an explicit **`✓ Watched`** checkmark so watched videos never return.
+- **Interactive Comments Drawer (`💬`)** — hover the Like button and click the comment count to open a sleek bottom-sheet comments drawer across Instagram Reels, TikTok, and YouTube Shorts.
+- **Multi-Stream Split View (1x / 2x / 3x)** — hover any inactive platform tab (or Friends) in the top bar and click **`+`** to stream two or three feeds side-by-side simultaneously, each scrolling and playing audio independently. Hover and click **`−`** to shrink back to 1 pane.
+- **Game Mode (Global Scroll Wheel)** — toggle **Game Mode** in Settings to control videos with your mouse wheel from anywhere on screen while playing games or working in another app.
 - **First-run account setup & custom tab order** — connect only the platforms you want on first launch, reorder them (`1st / 2nd / 3rd`), or hide/unhide any platform in Settings.
 - **Always-on-top & Global Boss Key** — stays cleanly above apps and borderless-fullscreen games without stealing focus; press your custom global shortcut (default `Alt+Shift+V`) anywhere to mute/hide or instantly restore.
+- **Low-overhead resource lifecycle** — on-demand Settings window (0 MB when closed), hidden parked panes with 45s idle eviction, sequential DM sync, and capped WebView2 renderer memory.
 - **Optional AI Coding Mode** — turn on the extra **AI Mode** tab if you want VibeScroll to wake up automatically while **Claude Code**, **OpenCode**, **Codex**, or **Antigravity** is thinking and vanish the instant it replies.
 
 ---
@@ -54,15 +58,19 @@ On first launch, VibeScroll opens the **Account Setup** screen:
 
 | Feature | Details |
 |---|---|
-| **Multi-Stream Split View** | Hover any platform tab and click **`+`** to watch up to **3 platforms simultaneously side-by-side** in one unified host window (`Window::add_child`), each scrolling and playing audio independently with per-pane volume/mute controls. |
+| **Unified Friends DM Feed** | Green **`👥`** tab in the top bar collects up to 50 incoming DM videos from Instagram & TikTok (including group chats, excluding your own sent videos), shows sender avatar + Instagram/TikTok logo + **`✓ Watched`** checkmark, displays a red unread badge, and uses a 2-slot ping-pong buffer for instant zero-splash scrolling. |
+| **Interactive Comments Drawer** | Hover the Like button and click the **💬** comment count to slide up a clean full-width bottom-sheet comments drawer on Instagram Reels, TikTok, and YouTube Shorts. |
+| **Multi-Stream Split View** | Hover any platform tab (or Friends) and click **`+`** to watch up to **3 streams simultaneously side-by-side** in one unified host window (`Window::add_child`), each scrolling and playing audio independently with per-pane volume/mute controls. |
+| **Game Mode (Global Wheel)** | Optional toggle in **Settings → Player** lets your mouse scroll wheel skip forward/back from anywhere on screen without moving the cursor onto VibeScroll (zero hook overhead when disabled). |
 | **Platform Manager & Onboarding** | Guided first-run setup with automatic session cookie detection. Only connected & visible platforms appear in the top bar, in your exact chosen order. |
 | **Fixed-Resolution Mini Window** | Non-resizable (`resizable: false`) borderless window sized strictly by your Scale % and active pane count, with automatic monitor-width clamping so 2–3 panes never overflow off-screen. |
 | **Global Hide / Show Hotkey** | Native Win32 `RegisterHotKey` boss key (default `Alt+Shift+V`, customizable in Settings) works even inside games — mutes & pauses every stream immediately and restores the exact same layout on the next press. |
 | **Always-on-Top Over Games** | Stays above normal windows and borderless-fullscreen games without stealing focus (`SetWindowPos` + `SWP_NOACTIVATE`). |
+| **Play/Pause FX & Perceptual Audio** | Clicking the video triggers a YouTube-style center Play/Pause animation; volume uses a perceptual loudness curve (`slider^1.9`) with a balanced default and minimal percentage-free slider. |
 | **Consistent Wheel & Keyboard** | Blocks native double-skips so one mouse wheel notch or `↑` / `↓` moves cleanly by exactly one video across Reels, TikTok, and Shorts. |
-| **Platform-Aware Bottom HUD** | **Like** (hover reveals animated Like & Comment stats), **Save / Bookmark** (IG & TikTok), **Repost** (TikTok), **Share** (Copy clean URL or native DM sheet on IG & TikTok), **1x / 2x** speed, **Auto-scroll**, **Volume** hover slider, **Settings**, and **Hide**. |
+| **Platform-Aware Bottom HUD** | **Like** (hover reveals animated Like & clickable Comment stats), **Save / Bookmark** (IG & TikTok), **Repost** (TikTok), **Share** (Copy clean URL or native DM sheet on IG & TikTok), **1x / 2x** speed, **Auto-scroll**, **Volume** hover slider, **Settings**, and **Hide**. |
 | **Seekable Timeline** | Thin YouTube-style red progress bar with `elapsed / duration` right above the bottom dock. |
-| **Persistent Settings & Themes** | Atomic `config.json` persistence, 6 accent colors × 3 surfaces (`Obsidian`, `Midnight`, `Paper`), and 4 languages (`English`, `Türkçe`, `Deutsch`, `日本語`). |
+| **Persistent Settings & Themes** | Atomic `config.json` and `friends_seen.json` persistence, 6 accent colors × 3 surfaces (`Obsidian`, `Midnight`, `Paper`), and 4 languages (`English`, `Türkçe`, `Deutsch`, `日本語`). |
 | **Optional AI Coding Mode** | Off by default. Enable it in the **AI Mode** tab to automatically pop up while your AI coding harness thinks and hide the moment it replies (includes animated 🔒/🔓 dock lock and harness pinning). |
 
 ---
@@ -105,9 +113,9 @@ Install VibeScroll from https://github.com/araqieln/vibescroll:
 ## Security & Privacy
 
 - **Loopback-only & CSRF-hardened:** The optional hook server binds strictly to `127.0.0.1`, validates `Host` (`127.0.0.1` / `localhost`), rejects browser `Origin` headers (`403`), and enforces `POST` on state-changing routes (`405` on `GET`).
-- **Isolated IPC:** Only the local Settings window has Tauri IPC access; external video sites inside player panes have zero access to native commands.
-- **Local-only storage:** Cookies, sessions, and atomic `config.json` stay strictly in your OS app-data directories (`%LOCALAPPDATA%\dev.vibescroll.app` and `%APPDATA%\dev.vibescroll.app`).
-- **Anti-cheat friendly hotkey:** Uses standard Win32 `RegisterHotKey` rather than low-level keyboard hooks (`WH_KEYBOARD_LL`).
+- **Isolated IPC:** Only the local Settings window and the local Friends completion page (`friends-done.html`) have Tauri IPC access; external video sites inside player panes have zero access to native commands.
+- **Local-only storage:** Cookies, sessions, `friends_seen.json`, and atomic `config.json` stay strictly in your OS app-data directories (`%LOCALAPPDATA%\dev.vibescroll.app` and `%APPDATA%\dev.vibescroll.app`).
+- **On-demand input hooks:** Global hide/show uses standard Win32 `RegisterHotKey` (never `WH_KEYBOARD_LL`); Game Mode installs its `WH_MOUSE_LL` scroll listener only while explicitly enabled in Settings and unhooks it immediately when turned off.
 - **Zero telemetry:** No analytics, no tracking, no external backend.
 
 ---

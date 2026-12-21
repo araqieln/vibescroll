@@ -4,19 +4,72 @@ use crate::overlay::{
     show_overlay_sync, suspend_overlay_async, sync_panes_async,
 };
 use crate::win_focus;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 use tauri::AppHandle;
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash)]
+#[serde(rename_all = "kebab-case")]
+pub enum PaneId {
+    Instagram,
+    Tiktok,
+    Youtube,
+    Friends,
+}
+
+impl PaneId {
+    pub fn from_platform(p: Platform) -> Self {
+        match p {
+            Platform::Instagram | Platform::LegacyOther => PaneId::Instagram,
+            Platform::Tiktok => PaneId::Tiktok,
+            Platform::Youtube => PaneId::Youtube,
+        }
+    }
+
+    pub fn as_platform(self) -> Option<Platform> {
+        match self {
+            PaneId::Instagram => Some(Platform::Instagram),
+            PaneId::Tiktok => Some(Platform::Tiktok),
+            PaneId::Youtube => Some(Platform::Youtube),
+            PaneId::Friends => None,
+        }
+    }
+
+    pub fn from_id(s: &str) -> Option<Self> {
+        match s {
+            "friends" => Some(PaneId::Friends),
+            other => Platform::from_id(other).map(PaneId::from_platform),
+        }
+    }
+
+    pub fn id(self) -> &'static str {
+        match self {
+            PaneId::Instagram => "instagram",
+            PaneId::Tiktok => "tiktok",
+            PaneId::Youtube => "youtube",
+            PaneId::Friends => "friends",
+        }
+    }
+
+    pub fn all() -> [PaneId; 4] {
+        [
+            PaneId::Instagram,
+            PaneId::Tiktok,
+            PaneId::Youtube,
+            PaneId::Friends,
+        ]
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct StatusSnapshot {
     pub phase: String,
     pub mode: AppMode,
     pub active_sessions: Vec<String>,
-    pub active_panes: Vec<Platform>,
+    pub active_panes: Vec<PaneId>,
     pub audio_owner: Platform,
     pub overlay_visible: bool,
     pub boss_hidden: bool,
@@ -35,7 +88,7 @@ const MAX_ACTIVE_SESSIONS: usize = 64;
 
 struct InnerState {
     config: AppConfig,
-    active_panes: Vec<Platform>,
+    active_panes: Vec<PaneId>,
     audio_owner: Platform,
     sessions: HashMap<String, Instant>,
     debounce_until: Option<Instant>,
@@ -66,7 +119,7 @@ impl SharedState {
         Self {
             inner: Arc::new(Mutex::new(InnerState {
                 config,
-                active_panes: vec![initial_platform],
+                active_panes: vec![PaneId::from_platform(initial_platform)],
                 audio_owner: initial_platform,
                 sessions: HashMap::new(),
                 debounce_until: None,
@@ -88,12 +141,8 @@ impl SharedState {
         self.lock_state().config.clone()
     }
 
-    pub fn get_active_panes(&self) -> Vec<Platform> {
+    pub fn get_active_panes(&self) -> Vec<PaneId> {
         self.lock_state().active_panes.clone()
-    }
-
-    pub fn get_audio_owner(&self) -> Platform {
-        self.lock_state().audio_owner
     }
 
     pub fn get_pinned_hwnd(&self) -> Option<isize> {
@@ -151,18 +200,28 @@ impl SharedState {
             let clean = draft.sanitized();
 
             // Keep active panes aligned with visible/connected platforms and user ordering
-            let allowed = clean.switcher_platforms();
-            let mut next_panes: Vec<Platform> = allowed
+            let allowed: Vec<PaneId> = clean
+                .switcher_platforms()
+                .into_iter()
+                .map(PaneId::from_platform)
+                .collect();
+            let had_friends = st.active_panes.contains(&PaneId::Friends);
+            let mut next_panes: Vec<PaneId> = allowed
                 .iter()
                 .copied()
                 .filter(|p| st.active_panes.contains(p))
                 .collect();
+            if had_friends && next_panes.len() < 3 {
+                next_panes.push(PaneId::Friends);
+            }
             if next_panes.is_empty() {
-                next_panes.push(clean.platform);
+                next_panes.push(PaneId::from_platform(clean.platform));
             }
             st.active_panes = next_panes;
-            if !st.active_panes.contains(&st.audio_owner) {
-                st.audio_owner = st.active_panes[0];
+            if let Some(first_plat) = st.active_panes.iter().find_map(|p| p.as_platform()) {
+                if !st.active_panes.contains(&PaneId::from_platform(st.audio_owner)) {
+                    st.audio_owner = first_plat;
+                }
             }
 
             if !clean.is_ai_mode() || !clean.pin_to_harness {
@@ -176,24 +235,29 @@ impl SharedState {
         Ok(clean)
     }
 
-    pub fn add_pane(&self, app: &AppHandle, platform: Platform) -> Vec<Platform> {
+    pub fn add_pane(&self, app: &AppHandle, pane: PaneId) -> Vec<PaneId> {
         let (panes, changed) = {
             let mut st = self.lock_state();
-            if st.active_panes.contains(&platform) || st.active_panes.len() >= 3 {
+            if st.active_panes.contains(&pane) || st.active_panes.len() >= 3 {
                 (st.active_panes.clone(), false)
             } else {
-                let order = st.config.switcher_platforms();
+                let order: Vec<PaneId> = st
+                    .config
+                    .switcher_platforms()
+                    .into_iter()
+                    .map(PaneId::from_platform)
+                    .collect();
                 let mut next = st.active_panes.clone();
-                next.push(platform);
-                // Maintain user-defined platform order across panes
+                next.push(pane);
                 next.sort_by_key(|p| {
-                    order
-                        .iter()
-                        .position(|o| o == p)
-                        .unwrap_or(usize::MAX)
+                    if *p == PaneId::Friends {
+                        usize::MAX - 1
+                    } else {
+                        order.iter().position(|o| o == p).unwrap_or(usize::MAX)
+                    }
                 });
                 st.active_panes = next.clone();
-                st.last_event = format!("pane:add:{}", platform.id());
+                st.last_event = format!("pane:add:{}", pane.id());
                 (next, true)
             }
         };
@@ -203,22 +267,24 @@ impl SharedState {
         panes
     }
 
-    pub fn remove_pane(&self, app: &AppHandle, platform: Platform) -> Vec<Platform> {
+    pub fn remove_pane(&self, app: &AppHandle, pane: PaneId) -> Vec<PaneId> {
         let (panes, changed, persist_primary) = {
             let mut st = self.lock_state();
-            if st.active_panes.len() <= 1 || !st.active_panes.contains(&platform) {
+            if st.active_panes.len() <= 1 || !st.active_panes.contains(&pane) {
                 (st.active_panes.clone(), false, None)
             } else {
-                st.active_panes.retain(|p| *p != platform);
-                if st.audio_owner == platform {
-                    st.audio_owner = st.active_panes[0];
-                }
+                st.active_panes.retain(|p| *p != pane);
                 let mut persist = None;
-                if st.config.platform == platform {
-                    st.config.platform = st.active_panes[0];
-                    persist = Some(st.config.clone());
+                if let Some(first_plat) = st.active_panes.iter().find_map(|p| p.as_platform()) {
+                    if pane.as_platform() == Some(st.audio_owner) {
+                        st.audio_owner = first_plat;
+                    }
+                    if pane.as_platform() == Some(st.config.platform) {
+                        st.config.platform = first_plat;
+                        persist = Some(st.config.clone());
+                    }
                 }
-                st.last_event = format!("pane:remove:{}", platform.id());
+                st.last_event = format!("pane:remove:{}", pane.id());
                 (st.active_panes.clone(), true, persist)
             }
         };
@@ -231,23 +297,30 @@ impl SharedState {
         panes
     }
 
-    pub fn switch_to_single_platform(&self, app: &AppHandle, platform: Platform) {
-        let cfg_to_save = {
+    pub fn switch_to_single_pane(&self, app: &AppHandle, pane: PaneId) {
+        let persist_cfg = {
             let mut st = self.lock_state();
-            st.config.platform = platform;
-            st.active_panes = vec![platform];
-            st.audio_owner = platform;
-            st.last_event = format!("platform:{}", platform.id());
-            st.config.clone()
+            st.active_panes = vec![pane];
+            st.last_event = format!("pane:{}", pane.id());
+            if let Some(p) = pane.as_platform() {
+                st.config.platform = p;
+                st.audio_owner = p;
+                Some(st.config.clone())
+            } else {
+                None
+            }
         };
-        let _ = crate::config::save_config(app, &cfg_to_save);
+        if let Some(cfg) = persist_cfg {
+            let _ = crate::config::save_config(app, &cfg);
+        }
         sync_panes_async(app);
     }
 
     pub fn claim_audio(&self, app: &AppHandle, platform: Platform) {
+        let pane = PaneId::from_platform(platform);
         let changed = {
             let mut st = self.lock_state();
-            if st.active_panes.contains(&platform) && st.audio_owner != platform {
+            if st.active_panes.contains(&pane) && st.audio_owner != platform {
                 st.audio_owner = platform;
                 st.last_event = format!("audio:{}", platform.id());
                 true

@@ -39,6 +39,8 @@ const I18N = {
     hotkeyNone: 'Atanmadı',
     btnClear: 'Temizle',
     defaultVolume: 'Ses düzeyi',
+    optGameMode: 'Oyun Modu (global tekerlek kontrolü)',
+    optGameModeSub: 'Açıkken fare nerede olursa olsun scroll tekerleği videoları ileri/geri kaydırır',
     optAlwaysOnTop: 'Her zaman üstte (oyun & uygulama üstü)',
     optAlwaysOnTopSub: 'Borderless oyunların ve pencerelerin önünde kalır',
     optAutoScroll: 'Otomatik kaydır',
@@ -133,6 +135,8 @@ const I18N = {
     hotkeyNone: 'Not set',
     btnClear: 'Clear',
     defaultVolume: 'Volume',
+    optGameMode: 'Game Mode (global scroll wheel)',
+    optGameModeSub: 'When enabled, your mouse wheel controls videos from anywhere on screen',
     optAlwaysOnTop: 'Always on top (over games & apps)',
     optAlwaysOnTopSub: 'Stays above borderless games and normal windows',
     optAutoScroll: 'Auto-scroll',
@@ -227,6 +231,8 @@ const I18N = {
     hotkeyNone: 'Nicht gesetzt',
     btnClear: 'Löschen',
     defaultVolume: 'Lautstärke',
+    optGameMode: 'Spielmodus (globales Mausrad)',
+    optGameModeSub: 'Aktiv: Das Mausrad steuert Videos überall auf dem Bildschirm',
     optAlwaysOnTop: 'Immer im Vordergrund (über Spielen)',
     optAlwaysOnTopSub: 'Bleibt über Borderless-Spielen und Fenstern',
     optAutoScroll: 'Auto-Scroll',
@@ -320,6 +326,8 @@ const I18N = {
     hotkeyNone: '未設定',
     btnClear: 'クリア',
     defaultVolume: '音量',
+    optGameMode: 'ゲームモード（グローバルホイール操作）',
+    optGameModeSub: 'オン時はカーソルの位置に関係なくマウスホイールで動画を切り替え',
     optAlwaysOnTop: '常に最前面（ゲーム上にも表示）',
     optAlwaysOnTopSub: 'ボーダーレス画面やアプリの手前に固定',
     optAutoScroll: '自動スクロール',
@@ -409,7 +417,7 @@ const els = {
   hotkeyRecorder: document.getElementById('hotkeyRecorder'),
   btnClearHotkey: document.getElementById('btnClearHotkey'),
   volumeSlider: document.getElementById('volumeSlider'),
-  volumeVal: document.getElementById('volumeVal'),
+  gameMode: document.getElementById('gameMode'),
   alwaysOnTop: document.getElementById('alwaysOnTop'),
   autoScroll: document.getElementById('autoScroll'),
   unmuteOnShow: document.getElementById('unmuteOnShow'),
@@ -688,12 +696,12 @@ function renderConfig() {
   els.debounceSlider.value = cfg.debounce_ms;
   els.debounceVal.textContent = `${(cfg.debounce_ms / 1000).toFixed(2).replace(/\.?0+$/, '')}s`;
 
-  const volPct = Math.round((typeof cfg.volume === 'number' ? cfg.volume : 0.7) * 100);
+  const volPct = Math.round((typeof cfg.volume === 'number' ? cfg.volume : 0.35) * 100);
   els.volumeSlider.value = volPct;
-  els.volumeVal.textContent = `${volPct}%`;
 
   els.langSelect.value = cfg.language || 'tr';
   els.onbLangSelect.value = cfg.language || 'tr';
+  els.gameMode.checked = Boolean(cfg.game_mode);
   els.alwaysOnTop.checked = cfg.always_on_top !== false;
   els.autoScroll.checked = cfg.auto_scroll !== false;
   els.unmuteOnShow.checked = cfg.unmute_on_show !== false;
@@ -810,7 +818,6 @@ els.volumeSlider.addEventListener('input', () => {
   if (!cfg) return;
   const pct = Number(els.volumeSlider.value);
   cfg.volume = pct / 100;
-  els.volumeVal.textContent = `${pct}%`;
   persistConfig(false);
 });
 
@@ -848,6 +855,7 @@ els.accentBtns.forEach((btn) => {
 
 // Toggles
 [
+  ['gameMode', 'game_mode'],
   ['alwaysOnTop', 'always_on_top'],
   ['autoScroll', 'auto_scroll'],
   ['unmuteOnShow', 'unmute_on_show'],
