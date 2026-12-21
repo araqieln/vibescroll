@@ -167,13 +167,21 @@
 
           <label class="toggle-row">
             <div>
-              <div class="row-title" data-i18n="optAlwaysOpen">Her zaman açık tut</div>
-              <div class="row-sub" data-i18n="optAlwaysOpenSub">Harness cevap verse bile otomatik gizlenmez</div>
+              <div class="row-title" data-i18n="optStandalone">Bağımsız Shorts modu</div>
+              <div class="row-sub" data-i18n="optStandaloneSub">Harness olmadan kendi başına açılıp kapanan mini oynatıcı</div>
+            </div>
+            <input type="checkbox" class="ios-check" id="standaloneMode" />
+          </label>
+
+          <label class="toggle-row" id="alwaysOpenRow">
+            <div>
+              <div class="row-title" data-i18n="optAlwaysOpen">Her zaman açık tut (kilit açık)</div>
+              <div class="row-sub" data-i18n="optAlwaysOpenSub">Kapatınca kilitlenir: yalnız AI çalışırken açılır</div>
             </div>
             <input type="checkbox" class="ios-check" id="alwaysOpen" />
           </label>
 
-          <label class="toggle-row">
+          <label class="toggle-row" id="pinHarnessRow">
             <div>
               <div class="row-title" data-i18n="optPinHarness">Harness penceresine sabitle</div>
               <div class="row-sub" data-i18n="optPinHarnessSub">Başka uygulamaya geçince otomatik gizlenir</div>

@@ -25,8 +25,10 @@ const I18N = {
     optAutoScrollSub: 'Video bitince sıradakine kendiliğinden geç',
     optUnmute: 'Açılınca sesi aç',
     optUnmuteSub: 'Gizlenince sesi ve videoyu anında keser',
-    optAlwaysOpen: 'Her zaman açık tut',
-    optAlwaysOpenSub: 'Harness cevap verse bile otomatik gizlenmez',
+    optStandalone: 'Bağımsız Shorts modu',
+    optStandaloneSub: 'Harness olmadan kendi başına açılıp kapanan mini oynatıcı',
+    optAlwaysOpen: 'Her zaman açık tut (kilit açık)',
+    optAlwaysOpenSub: 'Kapatınca kilitlenir: yalnız AI çalışırken açılır',
     optPinHarness: 'Harness penceresine sabitle',
     optPinHarnessSub: 'Başka uygulamaya geçince otomatik gizlenir',
     optFrameless: 'Çerçevesiz pencere',
@@ -90,8 +92,10 @@ const I18N = {
     optAutoScrollSub: 'Advance automatically when a video loops or ends',
     optUnmute: 'Unmute when shown',
     optUnmuteSub: 'Always mutes and pauses immediately when hidden',
-    optAlwaysOpen: 'Keep always open',
-    optAlwaysOpenSub: 'Stay visible even after the harness finishes',
+    optStandalone: 'Standalone Shorts mode',
+    optStandaloneSub: 'Use as an independent mini player without any AI harness',
+    optAlwaysOpen: 'Keep always open (unlocked)',
+    optAlwaysOpenSub: 'Turn off to lock: opens only while your AI model works',
     optPinHarness: 'Pin to harness window',
     optPinHarnessSub: 'Auto-hide when switching to another app',
     optFrameless: 'Frameless window',
@@ -155,8 +159,10 @@ const I18N = {
     optAutoScrollSub: 'Nach Videoende automatisch weiterschalten',
     optUnmute: 'Beim Öffnen Ton an',
     optUnmuteSub: 'Stummt und pausiert sofort beim Ausblenden',
-    optAlwaysOpen: 'Immer geöffnet lassen',
-    optAlwaysOpenSub: 'Auch nach der Antwort sichtbar bleiben',
+    optStandalone: 'Eigenständiger Shorts-Modus',
+    optStandaloneSub: 'Ohne KI-Harness als eigenständiger Mini-Player nutzen',
+    optAlwaysOpen: 'Immer offen lassen (entsperrt)',
+    optAlwaysOpenSub: 'Deaktivieren zum Sperren: öffnet nur wenn KI arbeitet',
     optPinHarness: 'An Harness-Fenster heften',
     optPinHarnessSub: 'Blendet bei App-Wechsel automatisch aus',
     optFrameless: 'Rahmenloses Fenster',
@@ -220,8 +226,10 @@ const I18N = {
     optAutoScrollSub: '動画が終わると自動で次へ進みます',
     optUnmute: '表示時に音声オン',
     optUnmuteSub: '非表示にすると即座に一時停止・ミュート',
-    optAlwaysOpen: '常に表示したままにする',
-    optAlwaysOpenSub: 'AIの返答後も自動で隠しません',
+    optStandalone: 'スタンドアロンモード',
+    optStandaloneSub: 'AIハーネスなしで単独のミニプレイヤーとして使う',
+    optAlwaysOpen: '常に表示する（ロック解除）',
+    optAlwaysOpenSub: 'オフでロック：AIが思考中のときだけ自動表示',
     optPinHarness: 'ハーネス画面に固定',
     optPinHarnessSub: '別アプリへ切り替えると自動で非表示',
     optFrameless: 'フレームレス表示',
@@ -293,8 +301,11 @@ const els = {
   volumeVal: document.getElementById('volumeVal'),
   autoScroll: document.getElementById('autoScroll'),
   unmuteOnShow: document.getElementById('unmuteOnShow'),
+  standaloneMode: document.getElementById('standaloneMode'),
   alwaysOpen: document.getElementById('alwaysOpen'),
+  alwaysOpenRow: document.getElementById('alwaysOpenRow'),
   pinToHarness: document.getElementById('pinToHarness'),
+  pinHarnessRow: document.getElementById('pinHarnessRow'),
   frameless: document.getElementById('frameless'),
   pinnedVal: document.getElementById('pinnedVal'),
   sessionsVal: document.getElementById('sessionsVal'),
@@ -410,9 +421,16 @@ function renderConfig() {
   els.langSelect.value = cfg.language || 'tr';
   els.autoScroll.checked = cfg.auto_scroll;
   els.unmuteOnShow.checked = cfg.unmute_on_show;
-  els.alwaysOpen.checked = Boolean(cfg.always_open);
+  els.standaloneMode.checked = Boolean(cfg.standalone_mode);
+  els.alwaysOpen.checked = cfg.always_open !== false;
   els.pinToHarness.checked = cfg.pin_to_harness !== false;
   els.frameless.checked = cfg.frameless;
+
+  const isStandalone = Boolean(cfg.standalone_mode);
+  els.alwaysOpen.disabled = isStandalone;
+  els.pinToHarness.disabled = isStandalone;
+  if (els.alwaysOpenRow) els.alwaysOpenRow.style.opacity = isStandalone ? '0.45' : '';
+  if (els.pinHarnessRow) els.pinHarnessRow.style.opacity = isStandalone ? '0.45' : '';
 
   els.portChip.textContent = `127.0.0.1:${cfg.port}`;
   applyThemes();
@@ -545,11 +563,12 @@ els.volumeSlider.addEventListener('input', () => {
   scheduleSave();
 });
 
-['autoScroll', 'unmuteOnShow', 'alwaysOpen', 'pinToHarness', 'frameless'].forEach((id) => {
+['autoScroll', 'unmuteOnShow', 'standaloneMode', 'alwaysOpen', 'pinToHarness', 'frameless'].forEach((id) => {
   const key = id.replace(/[A-Z]/g, (m) => `_${m.toLowerCase()}`);
   els[id].addEventListener('change', () => {
     if (!cfg) return;
     cfg[key] = els[id].checked;
+    if (id === 'standaloneMode') renderConfig();
     scheduleSave();
   });
 });

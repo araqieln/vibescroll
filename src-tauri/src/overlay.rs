@@ -83,8 +83,8 @@ fn compute_geometry(app: &AppHandle, cfg: &AppConfig, pinned_hwnd: Option<isize>
     let max_h = (screen_h - EDGE_MARGIN_TOP - EDGE_MARGIN_BOTTOM).max(400.0);
     let height = (width * 16.0 / 9.0).min(max_h * 0.85).min(820.0);
 
-    // If pinned to a usable harness window, anchor inside that harness window's chosen corner
-    let (area_x, area_y, area_w, area_h, pad_bottom) = if cfg.pin_to_harness {
+    // If pinned to a usable harness window (and not in standalone mode), anchor inside that harness window's corner
+    let (area_x, area_y, area_w, area_h, pad_bottom) = if cfg.pin_to_harness && !cfg.standalone_mode {
         if let Some(rect) = pinned_hwnd.and_then(crate::win_focus::window_rect) {
             let hw = rect.width() as f64 / scale;
             let hh = rect.height() as f64 / scale;
@@ -145,9 +145,11 @@ fn ensure_overlay_window(
     let _ = fs::create_dir_all(&profile_dir);
 
     let init_bootstrap = format!(
-        "window.__VIBESCROLL_INIT__ = {{ autoScroll: {}, unmuteOnShow: {}, volume: {}, playbackRate: {}, accentHex: {:?}, language: {:?}, logoDataUri: {:?}, startHidden: {} }};\n{}",
+        "window.__VIBESCROLL_INIT__ = {{ autoScroll: {}, unmuteOnShow: {}, alwaysOpen: {}, standaloneMode: {}, volume: {}, playbackRate: {}, accentHex: {:?}, language: {:?}, logoDataUri: {:?}, startHidden: {} }};\n{}",
         cfg.auto_scroll,
         cfg.unmute_on_show,
+        cfg.always_open,
+        cfg.standalone_mode,
         cfg.volume,
         cfg.playback_rate,
         cfg.accent_hex(),
@@ -266,6 +268,17 @@ fn ensure_overlay_window(
                                 // to avoid re-entrant cross-thread WebView2 COM Navigate deadlocks (Event 1002).
                             });
                         }
+                        "/set-always-open" => {
+                            let enabled = nav_url
+                                .query()
+                                .map(|q| q.contains("enabled=1") || q.contains("enabled=true"))
+                                .unwrap_or(false);
+                            let handle = app_for_nav.clone();
+                            thread::spawn(move || {
+                                let shared = handle.state::<SharedState>();
+                                shared.set_always_open(&handle, enabled);
+                            });
+                        }
                         _ => {}
                     }
                     return false;
@@ -298,9 +311,11 @@ fn ensure_overlay_window(
 
 fn sync_js_flags(win: &WebviewWindow, cfg: &AppConfig) {
     let script = format!(
-        "window.__VIBESCROLL__?.setAutoScroll({}); window.__VIBESCROLL__?.setUnmuteOnShow({}); window.__VIBESCROLL__?.setVolume({}); window.__VIBESCROLL__?.setSpeed({}); window.__VIBESCROLL__?.setTheme({:?}); window.__VIBESCROLL__?.setLanguage({:?});",
+        "window.__VIBESCROLL__?.setAutoScroll({}); window.__VIBESCROLL__?.setUnmuteOnShow({}); window.__VIBESCROLL__?.setAlwaysOpen({}); window.__VIBESCROLL__?.setStandaloneMode({}); window.__VIBESCROLL__?.setVolume({}); window.__VIBESCROLL__?.setSpeed({}); window.__VIBESCROLL__?.setTheme({:?}); window.__VIBESCROLL__?.setLanguage({:?});",
         cfg.auto_scroll,
         cfg.unmute_on_show,
+        cfg.always_open,
+        cfg.standalone_mode,
         cfg.volume,
         cfg.playback_rate,
         cfg.accent_hex(),

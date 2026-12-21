@@ -68,11 +68,11 @@ python hooks/install-hooks.py --target claude --uninstall
 
 ## First Run
 
-After wiring the hook, just send a prompt to your AI harness (or run `src-tauri/target/release/vibescroll.exe` directly once to sign in):
+After wiring the hook (or running `src-tauri/target/release/vibescroll.exe` directly):
 
-1. VibeScroll auto-launches silently in the background when your harness becomes busy.
-2. Sign in once to Instagram, TikTok, or YouTube inside the overlay — sessions persist in an isolated local WebView profile.
-3. Click the **⚙** gear button in the overlay's bottom dock (or the system tray icon) anytime to open settings.
+1. VibeScroll starts **unlocked (🔓 Keep Always Open)** on first install so you can comfortably sign in to Instagram, TikTok, or YouTube without the window disappearing mid-login.
+2. Once signed in, click the animated **🔒 Lock** button in the overlay's bottom dock to lock it to AI activity — from then on it pops up only while your model works and vanishes the moment it replies.
+3. Want to use VibeScroll purely as a standalone mini Reels/TikTok/Shorts player without any AI harness? Toggle **Standalone Shorts mode** in Settings (click **⚙** or the tray icon).
 
 ---
 
@@ -86,7 +86,8 @@ After wiring the hook, just send a prompt to your AI harness (or run `src-tauri/
 | **Platform-Aware Bottom HUD** | **Like** (hover reveals animated Like & Comment stats), **Save / Bookmark** (IG & TikTok), **Repost** (TikTok), **Share** (Copy clean URL or native DM sheet on IG & TikTok), **1x / 2x** speed, **Auto-scroll** on loop/end, **Volume** hover slider, **Settings**, and **Hide**. |
 | **Seekable Timeline** | Thin YouTube-style red progress bar with `elapsed / duration` right above the dock. |
 | **Smart Harness Pinning** | Anchors to your active coding harness window, ignores transient `Alt+Tab` switchers, and automatically hides when you switch to another app. |
-| **Keep Always Open Mode** | Optional toggle in Settings if you want the overlay to stay visible even after the harness finishes. |
+| **Animated Lock (🔒 / 🔓)** | Starts unlocked on first run for smooth login; click the lock icon in the dock to lock it to AI-only auto-popup/hide, or unlock anytime to keep it open. |
+| **Standalone Shorts Mode** | Optional toggle in Settings to run VibeScroll as an independent mini Reels/TikTok/Shorts desktop player with zero harness dependency. |
 | **Themes & Languages** | 6 accent colors × 3 surfaces (`Obsidian`, `Midnight`, `Paper`) and 4 languages (`English`, `Türkçe`, `Deutsch`, `日本語`). |
 
 ---

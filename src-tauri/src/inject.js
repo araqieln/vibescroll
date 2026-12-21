@@ -19,6 +19,8 @@
       speed2: 'Hız: 2x (1x için tıkla)',
       autoOn: 'Oto-kaydırma: AÇIK',
       autoOff: 'Oto-kaydırma: KAPALI',
+      lockAuto: 'Kilitli: yalnız AI çalışırken açılır (açık tutmak için tıkla)',
+      lockOpen: 'Kilit açık: her zaman açık (AI moduna kilitlemek için tıkla)',
       settings: 'VibeScroll ayarları',
       hide: 'Gizle',
       mute: 'Sesi kapat / aç',
@@ -36,6 +38,8 @@
       speed2: 'Speed: 2x (click for 1x)',
       autoOn: 'Auto-scroll: ON',
       autoOff: 'Auto-scroll: OFF',
+      lockAuto: 'Locked to AI: opens only while model works (click to keep open)',
+      lockOpen: 'Unlocked: stays open (click to lock to AI activity)',
       settings: 'VibeScroll settings',
       hide: 'Hide overlay',
       mute: 'Mute / Unmute',
@@ -53,6 +57,8 @@
       speed2: 'Tempo: 2x (für 1x klicken)',
       autoOn: 'Auto-Scroll: AN',
       autoOff: 'Auto-Scroll: AUS',
+      lockAuto: 'Gesperrt: öffnet nur wenn KI arbeitet (klicken für dauerhaft offen)',
+      lockOpen: 'Entsperrt: bleibt offen (klicken für KI-Modus)',
       settings: 'VibeScroll-Einstellungen',
       hide: 'Ausblenden',
       mute: 'Ton an / aus',
@@ -70,6 +76,8 @@
       speed2: '速度: 2x (クリックで1x)',
       autoOn: '自動スクロール: ON',
       autoOff: '自動スクロール: OFF',
+      lockAuto: 'AI連動ロック中: 思考中のみ表示（クリックで常時表示）',
+      lockOpen: 'ロック解除中: 常時表示（クリックでAI連動にロック）',
       settings: 'VibeScroll設定',
       hide: '隠す',
       mute: 'ミュート切替',
@@ -82,6 +90,8 @@
     navigating: false,
     autoScroll: typeof init.autoScroll === 'boolean' ? init.autoScroll : true,
     unmuteOnShow: typeof init.unmuteOnShow === 'boolean' ? init.unmuteOnShow : true,
+    alwaysOpen: typeof init.alwaysOpen === 'boolean' ? init.alwaysOpen : true,
+    standaloneMode: Boolean(init.standaloneMode),
     volume: initVol,
     userMuted: initVol <= 0.001,
     lastNonZeroVolume: initVol > 0.02 ? initVol : 0.7,
@@ -1636,10 +1646,10 @@
 
   function extractCountFromText(raw) {
     if (!raw) return '';
-    const cleaned = String(raw).replace(/\u00a0/g, ' ').trim();
+    const cleaned = String(raw).replace(/[\u00a0\u202f]/g, ' ').trim();
     if (!cleaned) return '';
-    // Match short localized counts like 40, 1.044, 25.6K, 12,4 B, 1.2M, 37K, 509
-    const compact = cleaned.match(/\b(\d+(?:[.,]\d+)?\s*(?:[KMB]|bin|mn|b|m|tsd|mio|万|億)?)\b/i);
+    // Match short localized counts like 40, 1.044, 25.6K, 10,3 B, 1.2M, 37K, 509
+    const compact = cleaned.match(/(\d+(?:[.,]\d+)?(?:\s*(?:[KMB]|bin|mn|b|m|tsd|mio|万|億))?)/i);
     if (!compact) return '';
     let val = compact[1].replace(/\s+/g, ' ').trim();
     // Convert verbose aria-label words like "37 thousand" / "1.2 million" into compact display
@@ -1652,16 +1662,22 @@
   function extractCountFromNode(node) {
     if (!node) return '';
     const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+    const parts = [];
     let n;
     while ((n = walker.nextNode())) {
       const p = n.parentElement;
       if (!p) continue;
       if (p.closest('svg, style, script')) continue;
-      const txt = (n.nodeValue || '').replace(/\u00a0/g, ' ').trim();
-      if (!txt || txt.length > 24) continue;
+      const txt = (n.nodeValue || '').replace(/[\u00a0\u202f]/g, ' ').trim();
+      if (!txt) continue;
       if (/^\d[\d.,\s]*(?:[KMB]|bin|mn|b|m|tsd|mio|万|億)?$/i.test(txt)) {
         return txt.replace(/\s+/g, ' ');
       }
+      parts.push(txt);
+    }
+    const joined = parts.join(' ').replace(/\s+/g, ' ').trim();
+    if (joined && joined.length <= 28) {
+      return extractCountFromText(joined);
     }
     return '';
   }
@@ -1949,6 +1965,13 @@
 
     state.hudEls.autoBtn.dataset.on = state.autoScroll ? '1' : '0';
     state.hudEls.autoBtn.title = state.autoScroll ? tHud('autoOn') : tHud('autoOff');
+
+    if (state.hudEls.lockBtn) {
+      const isLocked = !state.alwaysOpen;
+      state.hudEls.lockBtn.style.display = state.standaloneMode ? 'none' : '';
+      state.hudEls.lockBtn.dataset.locked = isLocked ? '1' : '0';
+      state.hudEls.lockBtn.title = isLocked ? tHud('lockAuto') : tHud('lockOpen');
+    }
   }
 
   function ensureBottomDock() {
@@ -2212,6 +2235,28 @@
         #autoBtn[data-on="0"] {
           color: #a1a1aa;
         }
+        #lockBtn {
+          transition: background 0.16s ease, color 0.18s ease, transform 0.1s ease;
+        }
+        #lockBtn .lock-shackle {
+          transform-box: fill-box;
+          transform-origin: 20% 100%;
+          transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+        #lockBtn[data-locked="1"] {
+          color: var(--vs-accent, #f472b6);
+          background: color-mix(in srgb, var(--vs-accent, #f472b6) 16%, transparent);
+        }
+        #lockBtn[data-locked="1"] .lock-shackle {
+          transform: translateY(0) rotate(0deg);
+        }
+        #lockBtn[data-locked="0"] {
+          color: #fbbf24;
+          background: rgba(251, 191, 36, 0.14);
+        }
+        #lockBtn[data-locked="0"] .lock-shackle {
+          transform: translateY(-2.3px) rotate(-26deg);
+        }
         .vol-group {
           display: flex;
           align-items: center;
@@ -2386,6 +2431,12 @@
           ]),
         ]),
         domEl('span', { class: 'sep' }),
+        domEl('button', { id: 'lockBtn', type: 'button', 'data-locked': '0', title: 'Lock mode' }, [
+          icon(null, [
+            svgEl('path', { class: 'lock-shackle', d: 'M7 11V7a5 5 0 0 1 10 0v4' }),
+            svgEl('rect', { class: 'lock-body', x: 4, y: 11, width: 16, height: 10, rx: 2.5 }),
+          ]),
+        ]),
         domEl('button', { id: 'gearBtn', type: 'button', title: 'VibeScroll settings' }, [
           icon(null, [
             svgEl('circle', { cx: 12, cy: 12, r: 3 }),
@@ -2456,6 +2507,7 @@
     const shareDmLabel = shadow.getElementById('shareDmLabel');
     const speedBtn = shadow.getElementById('speedBtn');
     const autoBtn = shadow.getElementById('autoBtn');
+    const lockBtn = shadow.getElementById('lockBtn');
     const gearBtn = shadow.getElementById('gearBtn');
     const hideBtn = shadow.getElementById('hideBtn');
     const volGroup = shadow.getElementById('volGroup');
@@ -2485,6 +2537,7 @@
       shareDmLabel,
       speedBtn,
       autoBtn,
+      lockBtn,
       gearBtn,
       hideBtn,
       volGroup,
@@ -2656,6 +2709,13 @@
       state.autoScroll = !state.autoScroll;
       syncHudIcons();
       window.location.href = `https://vibescroll.internal/set-auto-scroll?enabled=${state.autoScroll ? '1' : '0'}`;
+    });
+
+    lockBtn.addEventListener('click', (ev) => {
+      stop(ev);
+      state.alwaysOpen = !state.alwaysOpen;
+      syncHudIcons();
+      window.location.href = `https://vibescroll.internal/set-always-open?enabled=${state.alwaysOpen ? '1' : '0'}`;
     });
 
     gearBtn.addEventListener('click', (ev) => {
@@ -3265,6 +3325,14 @@
     setUnmuteOnShow(enabled) {
       state.unmuteOnShow = Boolean(enabled);
       if (state.stageVideo && !state.hidden) applyMediaPrefs(state.stageVideo);
+    },
+    setAlwaysOpen(enabled) {
+      state.alwaysOpen = Boolean(enabled);
+      syncHudIcons();
+    },
+    setStandaloneMode(enabled) {
+      state.standaloneMode = Boolean(enabled);
+      syncHudIcons();
     },
     setVolume(level) {
       const clamped = Math.max(0, Math.min(1, Number(level)));

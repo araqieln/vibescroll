@@ -43,12 +43,17 @@ async fn save_config(
         None
     };
     apply_config_to_overlay_async(&app, nav);
-    if !prev.always_open && clean.always_open {
-        overlay::show_overlay_async(&app, false);
-    } else if prev.always_open && !clean.always_open {
-        let snap = state.snapshot();
-        if snap.active_sessions.is_empty() && !snap.manual_pin && snap.overlay_visible {
-            overlay::hide_overlay_async(&app);
+    if !prev.standalone_mode && clean.standalone_mode {
+        // Switching into Standalone Shorts mode: show freely as an independent player
+        state.manual_show(&app, false);
+    } else if !clean.standalone_mode {
+        if !prev.always_open && clean.always_open {
+            overlay::show_overlay_async(&app, false);
+        } else if prev.always_open && !clean.always_open {
+            let snap = state.snapshot();
+            if snap.active_sessions.is_empty() && !snap.manual_pin && snap.overlay_visible {
+                overlay::hide_overlay_async(&app);
+            }
         }
     }
     Ok(clean)

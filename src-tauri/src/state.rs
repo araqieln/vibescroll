@@ -86,6 +86,9 @@ impl SharedState {
 
     pub fn should_still_show(&self) -> bool {
         let st = self.lock_state();
+        if st.config.standalone_mode {
+            return st.manual_pin;
+        }
         if st.focus_suppressed {
             return false;
         }
@@ -116,8 +119,43 @@ impl SharedState {
     pub fn update_config(&self, cfg: AppConfig) {
         let mut st = self.lock_state();
         st.config = cfg;
-        if !st.config.pin_to_harness {
+        if !st.config.pin_to_harness || st.config.standalone_mode {
             st.focus_suppressed = false;
+        }
+    }
+
+    pub fn set_always_open(&self, app: &AppHandle, enabled: bool) {
+        let (cfg_to_save, action) = {
+            let mut st = self.lock_state();
+            st.config.always_open = enabled;
+            st.last_event = if enabled {
+                "lock:open".to_string()
+            } else {
+                "lock:auto".to_string()
+            };
+            let act = if enabled {
+                if !st.overlay_visible && !st.show_pending {
+                    st.show_pending = true;
+                    1 // show
+                } else {
+                    0
+                }
+            } else {
+                // Locked to AI-only mode: drop manual_pin so overlay hides immediately if no AI session is busy
+                st.manual_pin = false;
+                if !st.config.standalone_mode && st.sessions.is_empty() && st.overlay_visible {
+                    2 // hide
+                } else {
+                    0
+                }
+            };
+            (st.config.clone(), act)
+        };
+        let _ = crate::config::save_config(app, &cfg_to_save);
+        if action == 1 {
+            show_overlay_async(app, false);
+        } else if action == 2 {
+            hide_overlay_async(app);
         }
     }
 
@@ -164,7 +202,7 @@ impl SharedState {
     /// - Some(false) => a different real application window is active
     /// - None        => transient OS UI (Alt+Tab switcher, Task View, taskbar) — keep current state!
     fn check_harness_foreground(st: &InnerState) -> Option<bool> {
-        if !st.config.pin_to_harness {
+        if st.config.standalone_mode || !st.config.pin_to_harness {
             return Some(true);
         }
         let Some(target) = st.pinned_hwnd else {
@@ -201,7 +239,7 @@ impl SharedState {
             }
             st.last_event = format!("busy-cold:{session}");
             st.debounce_until = None;
-            if !st.config.enabled || st.overlay_visible || st.show_pending {
+            if st.config.standalone_mode || !st.config.enabled || st.overlay_visible || st.show_pending {
                 false
             } else if Self::is_harness_foreground(&st) {
                 st.focus_suppressed = false;
@@ -229,7 +267,7 @@ impl SharedState {
             }
             st.last_event = format!("busy:{session}");
 
-            if !st.config.enabled {
+            if st.config.standalone_mode || !st.config.enabled {
                 false
             } else if st.overlay_visible || st.show_pending {
                 false
@@ -271,7 +309,9 @@ impl SharedState {
                 st.last_event = "idle:default".to_string();
             }
 
-            if st.sessions.is_empty() {
+            if st.config.standalone_mode {
+                false
+            } else if st.sessions.is_empty() {
                 st.debounce_until = None;
                 st.focus_suppressed = false;
                 !st.manual_pin && !st.config.always_open
@@ -308,7 +348,7 @@ impl SharedState {
             st.focus_suppressed = false;
             st.debounce_until = None;
             st.sessions.clear();
-            if st.config.always_open {
+            if !st.config.standalone_mode && st.config.always_open {
                 st.config.always_open = false;
                 persist_cfg = Some(st.config.clone());
             }
@@ -343,7 +383,7 @@ impl SharedState {
             st.focus_suppressed = false;
             st.debounce_until = None;
             st.sessions.clear();
-            if st.config.always_open {
+            if !st.config.standalone_mode && st.config.always_open {
                 st.config.always_open = false;
                 persist_cfg = Some(st.config.clone());
             }
@@ -473,11 +513,15 @@ impl SharedState {
                         }
                     }
 
-                    let wants_overlay = st.config.always_open
-                        || st.manual_pin
-                        || (st.config.enabled
-                            && !st.sessions.is_empty()
-                            && st.debounce_until.is_none());
+                    let wants_overlay = if st.config.standalone_mode {
+                        st.manual_pin
+                    } else {
+                        st.config.always_open
+                            || st.manual_pin
+                            || (st.config.enabled
+                                && !st.sessions.is_empty()
+                                && st.debounce_until.is_none())
+                    };
 
                     if wants_overlay {
                         match Self::check_harness_foreground(&st) {
