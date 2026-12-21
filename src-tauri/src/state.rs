@@ -1,7 +1,7 @@
-use crate::config::{AppConfig, Platform};
+use crate::config::{AppConfig, AppMode, Platform};
 use crate::overlay::{
-    hide_overlay_async, hide_overlay_sync, show_overlay_async, show_overlay_sync,
-    suspend_overlay_async,
+    hide_overlay_async, hide_overlay_sync, reassert_topmost_async, show_overlay_async,
+    show_overlay_sync, suspend_overlay_async, sync_panes_async,
 };
 use crate::win_focus;
 use serde::Serialize;
@@ -14,8 +14,13 @@ use tauri::AppHandle;
 #[derive(Debug, Clone, Serialize)]
 pub struct StatusSnapshot {
     pub phase: String,
+    pub mode: AppMode,
     pub active_sessions: Vec<String>,
+    pub active_panes: Vec<Platform>,
+    pub audio_owner: Platform,
     pub overlay_visible: bool,
+    pub boss_hidden: bool,
+    pub exclusive_fullscreen: bool,
     pub manual_pin: bool,
     pub enabled: bool,
     pub platform: Platform,
@@ -30,15 +35,18 @@ const MAX_ACTIVE_SESSIONS: usize = 64;
 
 struct InnerState {
     config: AppConfig,
+    active_panes: Vec<Platform>,
+    audio_owner: Platform,
     sessions: HashMap<String, Instant>,
     debounce_until: Option<Instant>,
     overlay_visible: bool,
+    boss_hidden: bool,
     show_pending: bool,
-    pending_url: Option<String>,
     manual_pin: bool,
     pinned_hwnd: Option<isize>,
     focus_suppressed: bool,
     away_ticks: u8,
+    last_fg_hwnd: Option<isize>,
     last_event: String,
     last_error: Option<String>,
 }
@@ -54,18 +62,22 @@ impl SharedState {
     }
 
     pub fn new(config: AppConfig) -> Self {
+        let initial_platform = config.platform;
         Self {
             inner: Arc::new(Mutex::new(InnerState {
                 config,
+                active_panes: vec![initial_platform],
+                audio_owner: initial_platform,
                 sessions: HashMap::new(),
                 debounce_until: None,
                 overlay_visible: false,
+                boss_hidden: false,
                 show_pending: false,
-                pending_url: None,
                 manual_pin: false,
                 pinned_hwnd: None,
                 focus_suppressed: false,
                 away_ticks: 0,
+                last_fg_hwnd: None,
                 last_event: "ready".to_string(),
                 last_error: None,
             })),
@@ -76,6 +88,14 @@ impl SharedState {
         self.lock_state().config.clone()
     }
 
+    pub fn get_active_panes(&self) -> Vec<Platform> {
+        self.lock_state().active_panes.clone()
+    }
+
+    pub fn get_audio_owner(&self) -> Platform {
+        self.lock_state().audio_owner
+    }
+
     pub fn get_pinned_hwnd(&self) -> Option<isize> {
         self.lock_state().pinned_hwnd
     }
@@ -84,9 +104,12 @@ impl SharedState {
         self.lock_state().overlay_visible
     }
 
-    pub fn should_still_show(&self) -> bool {
-        let st = self.lock_state();
-        if st.config.standalone_mode {
+    /// Single source of truth for whether the overlay window should be shown right now.
+    fn wants_overlay_inner(st: &InnerState) -> bool {
+        if st.boss_hidden {
+            return false;
+        }
+        if st.config.mode == AppMode::Free {
             return st.manual_pin;
         }
         if st.focus_suppressed {
@@ -97,30 +120,143 @@ impl SharedState {
             || (st.config.enabled && !st.sessions.is_empty() && st.debounce_until.is_none())
     }
 
+    pub fn should_still_show(&self) -> bool {
+        let st = self.lock_state();
+        Self::wants_overlay_inner(&st)
+    }
+
     pub fn mark_show_finished(&self) {
         self.lock_state().show_pending = false;
     }
 
-    pub fn set_pending_url(&self, url: Option<String>) {
-        self.lock_state().pending_url = url;
-    }
-
-    pub fn take_pending_url(&self) -> Option<String> {
-        self.lock_state().pending_url.take()
-    }
-
     pub fn capture_foreground_harness(&self) {
+        if !self.get_config().is_ai_mode() {
+            return;
+        }
         if let Some(target) = win_focus::detect_harness_window() {
             let mut st = self.lock_state();
             st.pinned_hwnd = Some(target);
         }
     }
 
-    pub fn update_config(&self, cfg: AppConfig) {
-        let mut st = self.lock_state();
-        st.config = cfg;
-        if !st.config.pin_to_harness || st.config.standalone_mode {
-            st.focus_suppressed = false;
+    /// Atomic read-modify-sanitize-save under one mutex so rapid HUD & Settings writes never race.
+    pub fn mutate_config<F>(&self, app: &AppHandle, mutator: F) -> Result<AppConfig, String>
+    where
+        F: FnOnce(&mut AppConfig),
+    {
+        let clean = {
+            let mut st = self.lock_state();
+            let mut draft = st.config.clone();
+            mutator(&mut draft);
+            let clean = draft.sanitized();
+
+            // Keep active panes aligned with visible/connected platforms and user ordering
+            let allowed = clean.switcher_platforms();
+            let mut next_panes: Vec<Platform> = allowed
+                .iter()
+                .copied()
+                .filter(|p| st.active_panes.contains(p))
+                .collect();
+            if next_panes.is_empty() {
+                next_panes.push(clean.platform);
+            }
+            st.active_panes = next_panes;
+            if !st.active_panes.contains(&st.audio_owner) {
+                st.audio_owner = st.active_panes[0];
+            }
+
+            if !clean.is_ai_mode() || !clean.pin_to_harness {
+                st.focus_suppressed = false;
+            }
+            st.config = clean.clone();
+            clean
+        };
+
+        crate::config::save_config(app, &clean)?;
+        Ok(clean)
+    }
+
+    pub fn add_pane(&self, app: &AppHandle, platform: Platform) -> Vec<Platform> {
+        let (panes, changed) = {
+            let mut st = self.lock_state();
+            if st.active_panes.contains(&platform) || st.active_panes.len() >= 3 {
+                (st.active_panes.clone(), false)
+            } else {
+                let order = st.config.switcher_platforms();
+                let mut next = st.active_panes.clone();
+                next.push(platform);
+                // Maintain user-defined platform order across panes
+                next.sort_by_key(|p| {
+                    order
+                        .iter()
+                        .position(|o| o == p)
+                        .unwrap_or(usize::MAX)
+                });
+                st.active_panes = next.clone();
+                st.last_event = format!("pane:add:{}", platform.id());
+                (next, true)
+            }
+        };
+        if changed {
+            sync_panes_async(app);
+        }
+        panes
+    }
+
+    pub fn remove_pane(&self, app: &AppHandle, platform: Platform) -> Vec<Platform> {
+        let (panes, changed, persist_primary) = {
+            let mut st = self.lock_state();
+            if st.active_panes.len() <= 1 || !st.active_panes.contains(&platform) {
+                (st.active_panes.clone(), false, None)
+            } else {
+                st.active_panes.retain(|p| *p != platform);
+                if st.audio_owner == platform {
+                    st.audio_owner = st.active_panes[0];
+                }
+                let mut persist = None;
+                if st.config.platform == platform {
+                    st.config.platform = st.active_panes[0];
+                    persist = Some(st.config.clone());
+                }
+                st.last_event = format!("pane:remove:{}", platform.id());
+                (st.active_panes.clone(), true, persist)
+            }
+        };
+        if let Some(cfg) = persist_primary {
+            let _ = crate::config::save_config(app, &cfg);
+        }
+        if changed {
+            sync_panes_async(app);
+        }
+        panes
+    }
+
+    pub fn switch_to_single_platform(&self, app: &AppHandle, platform: Platform) {
+        let cfg_to_save = {
+            let mut st = self.lock_state();
+            st.config.platform = platform;
+            st.active_panes = vec![platform];
+            st.audio_owner = platform;
+            st.last_event = format!("platform:{}", platform.id());
+            st.config.clone()
+        };
+        let _ = crate::config::save_config(app, &cfg_to_save);
+        sync_panes_async(app);
+    }
+
+    pub fn claim_audio(&self, app: &AppHandle, platform: Platform) {
+        let changed = {
+            let mut st = self.lock_state();
+            if st.active_panes.contains(&platform) && st.audio_owner != platform {
+                st.audio_owner = platform;
+                st.last_event = format!("audio:{}", platform.id());
+                true
+            } else {
+                false
+            }
+        };
+        if changed {
+            crate::overlay::broadcast_audio_owner_async(app, platform);
         }
     }
 
@@ -133,17 +269,18 @@ impl SharedState {
             } else {
                 "lock:auto".to_string()
             };
-            let act = if enabled {
-                if !st.overlay_visible && !st.show_pending {
+            let act = if !st.config.is_ai_mode() {
+                0
+            } else if enabled {
+                if !st.overlay_visible && !st.show_pending && !st.boss_hidden {
                     st.show_pending = true;
                     1 // show
                 } else {
                     0
                 }
             } else {
-                // Locked to AI-only mode: drop manual_pin so overlay hides immediately if no AI session is busy
                 st.manual_pin = false;
-                if !st.config.standalone_mode && st.sessions.is_empty() && st.overlay_visible {
+                if st.sessions.is_empty() && st.overlay_visible {
                     2 // hide
                 } else {
                     0
@@ -164,28 +301,6 @@ impl SharedState {
         st.last_error = err;
     }
 
-    pub fn set_enabled(&self, app: &AppHandle, enabled: bool) {
-        let should_hide = {
-            let mut st = self.lock_state();
-            st.config.enabled = enabled;
-            st.last_event = if enabled {
-                "automation enabled".to_string()
-            } else {
-                "automation paused".to_string()
-            };
-            if !enabled {
-                st.debounce_until = None;
-                st.focus_suppressed = false;
-                st.overlay_visible && !st.manual_pin && !st.config.always_open
-            } else {
-                false
-            }
-        };
-        if should_hide {
-            hide_overlay_async(app);
-        }
-    }
-
     pub fn set_overlay_visible(&self, visible: bool) {
         let mut st = self.lock_state();
         st.overlay_visible = visible;
@@ -197,12 +312,34 @@ impl SharedState {
         st.focus_suppressed = false;
     }
 
-    /// Three-state foreground check:
-    /// - Some(true)  => pinned harness or VibeScroll itself is active
-    /// - Some(false) => a different real application window is active
-    /// - None        => transient OS UI (Alt+Tab switcher, Task View, taskbar) — keep current state!
+    /// Global Boss-Key toggle: hides/mutes all active streams without altering config or active panes;
+    /// pressing again restores the exact same streams.
+    pub fn toggle_boss_hide(&self, app: &AppHandle) -> StatusSnapshot {
+        let action = {
+            let mut st = self.lock_state();
+            if st.overlay_visible {
+                st.boss_hidden = true;
+                st.last_event = "boss:hide".to_string();
+                1 // hide without clearing manual_pin or active_panes
+            } else {
+                st.boss_hidden = false;
+                st.focus_suppressed = false;
+                st.manual_pin = true;
+                st.show_pending = true;
+                st.last_event = "boss:show".to_string();
+                2 // show without stealing game focus
+            }
+        };
+        if action == 1 {
+            crate::overlay::suspend_overlay_sync(app);
+        } else {
+            let _ = show_overlay_sync(app, false);
+        }
+        self.snapshot()
+    }
+
     fn check_harness_foreground(st: &InnerState) -> Option<bool> {
-        if st.config.standalone_mode || !st.config.pin_to_harness {
+        if !st.config.is_ai_mode() || !st.config.pin_to_harness {
             return Some(true);
         }
         let Some(target) = st.pinned_hwnd else {
@@ -212,7 +349,6 @@ impl SharedState {
             Some(h) => h,
             None => return None,
         };
-        // Check own process BEFORE calling GetWindowTextW/GetClassNameW to avoid WM_GETTEXT deadlock
         if win_focus::is_own_window(fg) {
             return Some(true);
         }
@@ -233,13 +369,17 @@ impl SharedState {
         self.capture_foreground_harness();
         let show_now = {
             let mut st = self.lock_state();
+            if !st.config.is_ai_mode() || !st.config.enabled {
+                return self.snapshot_locked(&st);
+            }
             let now = Instant::now();
             if st.sessions.contains_key(&session) || st.sessions.len() < MAX_ACTIVE_SESSIONS {
                 st.sessions.insert(session.clone(), now);
             }
             st.last_event = format!("busy-cold:{session}");
             st.debounce_until = None;
-            if st.config.standalone_mode || !st.config.enabled || st.overlay_visible || st.show_pending {
+            st.boss_hidden = false;
+            if st.overlay_visible || st.show_pending {
                 false
             } else if Self::is_harness_foreground(&st) {
                 st.focus_suppressed = false;
@@ -260,6 +400,9 @@ impl SharedState {
         self.capture_foreground_harness();
         let show_now = {
             let mut st = self.lock_state();
+            if !st.config.is_ai_mode() || !st.config.enabled {
+                return self.snapshot_locked(&st);
+            }
             let now = Instant::now();
             let was_empty = st.sessions.is_empty();
             if st.sessions.contains_key(&session) || st.sessions.len() < MAX_ACTIVE_SESSIONS {
@@ -267,9 +410,7 @@ impl SharedState {
             }
             st.last_event = format!("busy:{session}");
 
-            if st.config.standalone_mode || !st.config.enabled {
-                false
-            } else if st.overlay_visible || st.show_pending {
+            if st.boss_hidden || st.overlay_visible || st.show_pending {
                 false
             } else if st.config.debounce_ms == 0 {
                 st.debounce_until = None;
@@ -298,6 +439,9 @@ impl SharedState {
     pub fn mark_idle(&self, app: &AppHandle, session: Option<String>, clear_all: bool) -> StatusSnapshot {
         let should_hide = {
             let mut st = self.lock_state();
+            if !st.config.is_ai_mode() {
+                return self.snapshot_locked(&st);
+            }
             if clear_all {
                 st.sessions.clear();
                 st.last_event = "idle:all".to_string();
@@ -309,9 +453,7 @@ impl SharedState {
                 st.last_event = "idle:default".to_string();
             }
 
-            if st.config.standalone_mode {
-                false
-            } else if st.sessions.is_empty() {
+            if st.sessions.is_empty() {
                 st.debounce_until = None;
                 st.focus_suppressed = false;
                 !st.manual_pin && !st.config.always_open
@@ -331,6 +473,7 @@ impl SharedState {
         {
             let mut st = self.lock_state();
             st.manual_pin = true;
+            st.boss_hidden = false;
             st.focus_suppressed = false;
             st.debounce_until = None;
             st.show_pending = true;
@@ -345,10 +488,11 @@ impl SharedState {
         {
             let mut st = self.lock_state();
             st.manual_pin = false;
+            st.boss_hidden = false;
             st.focus_suppressed = false;
             st.debounce_until = None;
             st.sessions.clear();
-            if !st.config.standalone_mode && st.config.always_open {
+            if st.config.is_ai_mode() && st.config.always_open {
                 st.config.always_open = false;
                 persist_cfg = Some(st.config.clone());
             }
@@ -366,6 +510,7 @@ impl SharedState {
         {
             let mut st = self.lock_state();
             st.manual_pin = true;
+            st.boss_hidden = false;
             st.focus_suppressed = false;
             st.debounce_until = None;
             st.show_pending = true;
@@ -380,10 +525,11 @@ impl SharedState {
         {
             let mut st = self.lock_state();
             st.manual_pin = false;
+            st.boss_hidden = false;
             st.focus_suppressed = false;
             st.debounce_until = None;
             st.sessions.clear();
-            if !st.config.standalone_mode && st.config.always_open {
+            if st.config.is_ai_mode() && st.config.always_open {
                 st.config.always_open = false;
                 persist_cfg = Some(st.config.clone());
             }
@@ -396,168 +542,158 @@ impl SharedState {
         self.snapshot()
     }
 
-    pub fn toggle_overlay(&self, app: &AppHandle) -> StatusSnapshot {
-        let visible = self.lock_state().overlay_visible;
-        if visible {
-            self.manual_hide(app)
+    fn snapshot_locked(&self, st: &InnerState) -> StatusSnapshot {
+        let phase = if st.boss_hidden {
+            "hidden"
+        } else if st.overlay_visible {
+            if st.config.mode == AppMode::Free || st.manual_pin || st.config.always_open {
+                "manual"
+            } else {
+                "scrolling"
+            }
+        } else if st.config.is_ai_mode() && !st.config.enabled && !st.config.always_open {
+            "paused"
+        } else if st.focus_suppressed {
+            "background"
+        } else if st.debounce_until.is_some() && !st.sessions.is_empty() {
+            "debouncing"
         } else {
-            self.manual_show(app, true)
+            "idle"
+        };
+
+        let mut active_sessions: Vec<String> = st.sessions.keys().cloned().collect();
+        active_sessions.sort();
+
+        StatusSnapshot {
+            phase: phase.to_string(),
+            mode: st.config.mode,
+            active_sessions,
+            active_panes: st.active_panes.clone(),
+            audio_owner: st.audio_owner,
+            overlay_visible: st.overlay_visible,
+            boss_hidden: st.boss_hidden,
+            exclusive_fullscreen: false,
+            manual_pin: st.manual_pin,
+            enabled: st.config.enabled,
+            platform: st.config.platform,
+            port: st.config.port,
+            debounce_ms: st.config.debounce_ms,
+            pinned_process: None,
+            last_event: st.last_event.clone(),
+            last_error: st.last_error.clone(),
         }
     }
 
     pub fn snapshot(&self) -> StatusSnapshot {
-        let (
-            phase,
-            active_sessions,
-            overlay_visible,
-            manual_pin,
-            enabled,
-            platform,
-            port,
-            debounce_ms,
-            pinned_hwnd,
-            last_event,
-            last_error,
-        ) = {
+        let (mut snap, pinned_hwnd) = {
             let st = self.lock_state();
-            let phase = if !st.config.enabled && !st.config.always_open {
-                "paused"
-            } else if st.overlay_visible {
-                if st.manual_pin || st.config.always_open {
-                    "manual"
-                } else {
-                    "scrolling"
-                }
-            } else if st.focus_suppressed {
-                "background"
-            } else if st.debounce_until.is_some() && !st.sessions.is_empty() {
-                "debouncing"
-            } else {
-                "idle"
-            };
-
-            let mut active_sessions: Vec<String> = st.sessions.keys().cloned().collect();
-            active_sessions.sort();
-
-            (
-                phase.to_string(),
-                active_sessions,
-                st.overlay_visible,
-                st.manual_pin,
-                st.config.enabled,
-                st.config.platform.clone(),
-                st.config.port,
-                st.config.debounce_ms,
-                st.pinned_hwnd,
-                st.last_event.clone(),
-                st.last_error.clone(),
-            )
+            (self.snapshot_locked(&st), st.pinned_hwnd)
         };
-
-        // Run Win32 OpenProcess lookup outside the mutex to minimize lock hold time
-        let pinned_process = pinned_hwnd.and_then(win_focus::window_process_name);
-
-        StatusSnapshot {
-            phase,
-            active_sessions,
-            overlay_visible,
-            manual_pin,
-            enabled,
-            platform,
-            port,
-            debounce_ms,
-            pinned_process,
-            last_event,
-            last_error,
-        }
+        // Run Win32 lookups outside the mutex
+        snap.pinned_process = pinned_hwnd.and_then(win_focus::window_process_name);
+        snap.exclusive_fullscreen = win_focus::is_exclusive_fullscreen();
+        snap
     }
 
     pub fn spawn_watchdog(&self, app: AppHandle) {
         let shared = self.clone();
         thread::spawn(move || loop {
-            thread::sleep(Duration::from_millis(80));
+            thread::sleep(Duration::from_millis(120));
 
             enum Action {
                 None,
                 Show,
                 Hide,
                 Suspend,
+                ReassertTopmost,
             }
 
             let action = {
                 let mut st = shared.lock_state();
                 let now = Instant::now();
 
-                // Prune stale sessions if a harness crashed before sending /idle
-                let stale_limit = Duration::from_secs(st.config.stale_timeout_secs);
-                let before_len = st.sessions.len();
-                st.sessions.retain(|_, ts| now.duration_since(*ts) < stale_limit);
-                let pruned_to_empty = before_len > 0 && st.sessions.is_empty();
-
-                if pruned_to_empty {
-                    st.debounce_until = None;
-                    st.focus_suppressed = false;
-                    st.last_event = "timeout:stale-session".to_string();
-                }
-
-                if pruned_to_empty && st.overlay_visible && !st.manual_pin && !st.config.always_open {
-                    Action::Hide
-                } else {
-                    // Check if debounce timer matured
-                    if st.config.enabled && !st.sessions.is_empty() {
-                        if let Some(deadline) = st.debounce_until {
-                            if now >= deadline {
-                                st.debounce_until = None;
-                                st.focus_suppressed = !Self::is_harness_foreground(&st);
-                            }
-                        }
-                    }
-
-                    let wants_overlay = if st.config.standalone_mode {
-                        st.manual_pin
-                    } else {
-                        st.config.always_open
-                            || st.manual_pin
-                            || (st.config.enabled
-                                && !st.sessions.is_empty()
-                                && st.debounce_until.is_none())
-                    };
-
-                    if wants_overlay {
-                        match Self::check_harness_foreground(&st) {
-                            None => {
-                                // Alt+Tab or transient OS switcher active: do nothing!
-                                Action::None
-                            }
-                            Some(true) => {
-                                st.away_ticks = 0;
-                                st.focus_suppressed = false;
-                                if !st.overlay_visible && !st.show_pending {
-                                    st.show_pending = true;
-                                    Action::Show
+                if st.config.mode == AppMode::Free {
+                    // In Free mode: keep overlay smoothly above borderless games whenever foreground changes
+                    if st.overlay_visible && st.config.always_on_top && !st.boss_hidden {
+                        let fg = win_focus::foreground_window();
+                        if fg != st.last_fg_hwnd {
+                            st.last_fg_hwnd = fg;
+                            if let Some(h) = fg {
+                                if !win_focus::is_own_window(h) && !win_focus::is_transient_os_switcher(h) {
+                                    Action::ReassertTopmost
                                 } else {
                                     Action::None
                                 }
+                            } else {
+                                Action::None
                             }
-                            Some(false) => {
-                                // Require 2 consecutive ticks (~300ms) on a real external app
-                                // so quick Alt+Tab flicks never cause flicker or hide bugs.
-                                st.away_ticks = st.away_ticks.saturating_add(1);
-                                if st.away_ticks >= 3 {
-                                    st.focus_suppressed = true;
-                                    if st.overlay_visible {
-                                        Action::Suspend
+                        } else {
+                            Action::None
+                        }
+                    } else {
+                        Action::None
+                    }
+                } else {
+                    // AI Coding mode: stale session prune, debounce, and harness pinning
+                    let stale_limit = Duration::from_secs(st.config.stale_timeout_secs);
+                    let before_len = st.sessions.len();
+                    st.sessions
+                        .retain(|_, ts| now.duration_since(*ts) < stale_limit);
+                    let pruned_to_empty = before_len > 0 && st.sessions.is_empty();
+
+                    if pruned_to_empty {
+                        st.debounce_until = None;
+                        st.focus_suppressed = false;
+                        st.last_event = "timeout:stale-session".to_string();
+                    }
+
+                    if pruned_to_empty
+                        && st.overlay_visible
+                        && !st.manual_pin
+                        && !st.config.always_open
+                    {
+                        Action::Hide
+                    } else {
+                        if st.config.enabled && !st.sessions.is_empty() {
+                            if let Some(deadline) = st.debounce_until {
+                                if now >= deadline {
+                                    st.debounce_until = None;
+                                    st.focus_suppressed = !Self::is_harness_foreground(&st);
+                                }
+                            }
+                        }
+
+                        if Self::wants_overlay_inner(&st) {
+                            match Self::check_harness_foreground(&st) {
+                                None => Action::None,
+                                Some(true) => {
+                                    st.away_ticks = 0;
+                                    st.focus_suppressed = false;
+                                    if !st.overlay_visible && !st.show_pending {
+                                        st.show_pending = true;
+                                        Action::Show
                                     } else {
                                         Action::None
                                     }
-                                } else {
-                                    Action::None
+                                }
+                                Some(false) => {
+                                    st.away_ticks = st.away_ticks.saturating_add(1);
+                                    if st.away_ticks >= 3 {
+                                        st.focus_suppressed = true;
+                                        if st.overlay_visible {
+                                            Action::Suspend
+                                        } else {
+                                            Action::None
+                                        }
+                                    } else {
+                                        Action::None
+                                    }
                                 }
                             }
+                        } else {
+                            st.away_ticks = 0;
+                            Action::None
                         }
-                    } else {
-                        st.away_ticks = 0;
-                        Action::None
                     }
                 }
             };
@@ -566,6 +702,7 @@ impl SharedState {
                 Action::Show => show_overlay_async(&app, false),
                 Action::Hide => hide_overlay_async(&app),
                 Action::Suspend => suspend_overlay_async(&app),
+                Action::ReassertTopmost => reassert_topmost_async(&app),
                 Action::None => {}
             }
         });

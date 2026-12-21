@@ -24,6 +24,9 @@
       settings: 'VibeScroll ayarları',
       hide: 'Gizle',
       mute: 'Sesi kapat / aç',
+      addStream: 'Yanına ekle (çoklu izleme)',
+      removeStream: 'Bu ekranı kapat',
+      claimAudio: 'Sesi bu ekrana al',
     },
     en: {
       like: 'Like',
@@ -43,6 +46,9 @@
       settings: 'VibeScroll settings',
       hide: 'Hide overlay',
       mute: 'Mute / Unmute',
+      addStream: 'Open side-by-side',
+      removeStream: 'Close this stream',
+      claimAudio: 'Switch audio here',
     },
     de: {
       like: 'Gefällt mir',
@@ -62,6 +68,9 @@
       settings: 'VibeScroll-Einstellungen',
       hide: 'Ausblenden',
       mute: 'Ton an / aus',
+      addStream: 'Nebeneinander öffnen',
+      removeStream: 'Stream schließen',
+      claimAudio: 'Ton hierhin wechseln',
     },
     ja: {
       like: 'いいね',
@@ -81,6 +90,9 @@
       settings: 'VibeScroll設定',
       hide: '隠す',
       mute: 'ミュート切替',
+      addStream: '並べて同時視聴',
+      removeStream: 'この画面を閉じる',
+      claimAudio: '音声をこちらに切替',
     },
   };
 
@@ -88,10 +100,22 @@
     hidden: Boolean(init.startHidden),
     userPaused: false,
     navigating: false,
+    panePlatform: typeof init.panePlatform === 'string' ? init.panePlatform : '',
+    visiblePlatforms: Array.isArray(init.visiblePlatforms)
+      ? init.visiblePlatforms
+      : [
+          { id: 'instagram', label: 'Reels', url: 'https://www.instagram.com/reels/' },
+          { id: 'tiktok', label: 'TikTok', url: 'https://www.tiktok.com/foryou' },
+          { id: 'youtube', label: 'Shorts', url: 'https://www.youtube.com/shorts' },
+        ],
+    activePanes: Array.isArray(init.activePanes) && init.activePanes.length
+      ? init.activePanes
+      : [typeof init.panePlatform === 'string' && init.panePlatform ? init.panePlatform : 'instagram'],
+    isAudioOwner: typeof init.isAudioOwner === 'boolean' ? init.isAudioOwner : true,
+    aiMode: Boolean(init.aiMode),
     autoScroll: typeof init.autoScroll === 'boolean' ? init.autoScroll : true,
     unmuteOnShow: typeof init.unmuteOnShow === 'boolean' ? init.unmuteOnShow : true,
-    alwaysOpen: typeof init.alwaysOpen === 'boolean' ? init.alwaysOpen : true,
-    standaloneMode: Boolean(init.standaloneMode),
+    alwaysOpen: typeof init.alwaysOpen === 'boolean' ? init.alwaysOpen : false,
     volume: initVol,
     userMuted: initVol <= 0.001,
     lastNonZeroVolume: initVol > 0.02 ? initVol : 0.7,
@@ -100,6 +124,7 @@
     accentHex: typeof init.accentHex === 'string' && init.accentHex ? init.accentHex : '#f472b6',
     language: typeof init.language === 'string' && HUD_I18N[init.language] ? init.language : 'tr',
     logoDataUri: typeof init.logoDataUri === 'string' ? init.logoDataUri : '',
+    topPill: null,
     splashVisible: false,
     splashShownAt: 0,
     splashFailsafeTimer: null,
@@ -132,6 +157,7 @@
     markedPath: new Set(),
     markedAway: new Set(),
     markedDialog: new Set(),
+    navToken: 0,
   };
 
   function hostKind() {
@@ -291,10 +317,16 @@
       mask: none !important;
       z-index: auto !important;
     }
-    html.vs-stage-active [data-vs-away="1"] {
+    html.vs-stage-active [data-vs-away="1"],
+    html.vs-stage-active video:not(.vs-stage-video) {
       visibility: hidden !important;
       opacity: 0 !important;
       pointer-events: none !important;
+    }
+    video.vs-stage-video:not(.vs-stage-animating) {
+      transform: translate3d(0, 0, 0) !important;
+      translate: none !important;
+      scale: none !important;
     }
     video.vs-stage-video {
       position: fixed !important;
@@ -629,7 +661,7 @@
 
   function stripVideoClasses(v) {
     if (!v) return;
-    v.classList.remove('vs-stage-video', 'vs-stage-top', 'vs-stage-leaving');
+    v.classList.remove('vs-stage-video', 'vs-stage-top', 'vs-stage-leaving', 'vs-stage-animating');
     v.style.removeProperty('left');
     v.style.removeProperty('top');
     v.style.removeProperty('transform');
@@ -899,7 +931,8 @@
       } catch (_) {}
     }
     if (nextVideo && nextVideo === state.stageVideo) {
-      nextVideo.classList.remove('vs-stage-top');
+      nextVideo.classList.remove('vs-stage-top', 'vs-stage-animating');
+      lockVideoOrigin(nextVideo);
       applyMediaPrefs(nextVideo);
       markPathForVideos([nextVideo]);
     }
@@ -984,10 +1017,10 @@
     markPathForVideos([prevVideo, nextVideo]);
     document.documentElement.classList.add('vs-stage-active');
 
-    prevVideo.classList.add('vs-stage-video', 'vs-stage-leaving');
+    prevVideo.classList.add('vs-stage-video', 'vs-stage-leaving', 'vs-stage-animating');
     prevVideo.classList.remove('vs-stage-top');
     lockVideoOrigin(prevVideo);
-    nextVideo.classList.add('vs-stage-video', 'vs-stage-top');
+    nextVideo.classList.add('vs-stage-video', 'vs-stage-top', 'vs-stage-animating');
     nextVideo.classList.remove('vs-stage-leaving');
     lockVideoOrigin(nextVideo);
 
@@ -1717,10 +1750,9 @@
           const btn = svg.closest('[role="button"], button') || svg.parentElement;
           if (!btn) continue;
           // Climb to the outermost ancestor that still contains only this single action SVG
-          // (Instagram wraps Like icon + Like count in a shared column div with 1 SVG).
           let group = btn;
           let cur = btn.parentElement;
-          for (let up = 0; up < 5 && cur && cur !== card; up++) {
+          for (let up = 0; up < 6 && cur && cur !== card; up++) {
             if (cur.querySelectorAll('svg').length === 1) {
               group = cur;
               cur = cur.parentElement;
@@ -1728,13 +1760,36 @@
               break;
             }
           }
-          const hit = extractCountFromNode(group) || extractCountFromNode(group.nextElementSibling);
-          if (hit) return hit;
+          // Try group itself, its immediate next sibling, and the parent's sibling span/div
+          const candidates = [
+            group,
+            group.nextElementSibling,
+            btn.nextElementSibling,
+            group.parentElement?.nextElementSibling,
+          ];
+          for (const cand of candidates) {
+            const hit = extractCountFromNode(cand);
+            if (hit) return hit;
+          }
+          // Fallback: check aria-label on button or link siblings
+          const btnAria = extractCountFromText(btn.getAttribute('aria-label') || '');
+          if (btnAria) return btnAria;
         }
         return '';
       };
       likes = findIgCounter(['beğen', 'beğenmekten vazgeç', 'like', 'unlike', 'gefällt mir']);
       comments = findIgCounter(['yorum', 'comment', 'kommentar']);
+      // Extra fallback for Instagram Reels where Like count is rendered in a sibling link/span below Like SVG
+      if (!likes) {
+        const likeLinks = card.querySelectorAll('a[href*="/liked_by/"], span[dir="auto"]');
+        for (const el of likeLinks) {
+          const txt = (el.textContent || '').replace(/[\u00a0\u202f]/g, ' ').trim();
+          if (/^\d+(?:[.,]\d+)?(?:\s*(?:[KMB]|bin|mn|b|m|tsd|mio|万|億))?$/i.test(txt)) {
+            likes = txt;
+            break;
+          }
+        }
+      }
     }
 
     return {
@@ -1812,6 +1867,105 @@
     state.hudEls.timeDur.textContent = formatSeconds(v.duration);
   }
 
+  function currentPlatformKey() {
+    if (state.panePlatform) return state.panePlatform;
+    const kind = hostKind();
+    return kind === 'tt' ? 'tiktok' : kind === 'yt' ? 'youtube' : 'instagram';
+  }
+
+  function renderTopSwitcher() {
+    const pill = state.topPill;
+    if (!pill) return;
+    while (pill.firstChild) pill.removeChild(pill.firstChild);
+
+    const me = currentPlatformKey();
+    const list =
+      Array.isArray(state.visiblePlatforms) && state.visiblePlatforms.length
+        ? state.visiblePlatforms
+        : [{ id: me, label: me === 'tiktok' ? 'TikTok' : me === 'youtube' ? 'Shorts' : 'Reels' }];
+    const activeSet = new Set(
+      Array.isArray(state.activePanes) && state.activePanes.length ? state.activePanes : [me]
+    );
+    const isMulti = activeSet.size > 1;
+
+    list.forEach((item) => {
+      const isMe = item.id === me;
+      const isOpen = activeSet.has(item.id);
+
+      const wrap = domEl('div', {
+        class: `tab-wrap${isMe ? ' is-me' : ''}${isOpen && !isMe ? ' is-peer' : ''}`,
+      });
+
+      const mainBtn = domEl('button', {
+        class: `tab-btn${isMe ? ' active' : ''}${isOpen && !isMe ? ' peer' : ''}`,
+        'data-p': item.id,
+        type: 'button',
+        text: item.label,
+      });
+
+      mainBtn.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        ev.stopImmediatePropagation();
+        if (state.navigating) return;
+        if (isMe) {
+          if (!state.isAudioOwner) {
+            state.isAudioOwner = true;
+            const v = state.stageVideo || pickBestVideo();
+            if (v) applyMediaPrefs(v);
+            syncHudIcons();
+            window.location.href = 'https://vibescroll.internal/claim-audio';
+          }
+          return;
+        }
+        if (isOpen) {
+          // Already visible in another split pane: focus single view on it
+          window.location.href = `https://vibescroll.internal/set-platform?p=${item.id}`;
+          return;
+        }
+        // Switch single view to target platform via Rust pane coordinator
+        state.navigating = true;
+        showSplash();
+        pauseAndMute();
+        window.location.href = `https://vibescroll.internal/set-platform?p=${item.id}`;
+      });
+      wrap.appendChild(mainBtn);
+
+      // Hover '+' to add platform side-by-side, or '−' to close when >1 stream open
+      if (!isOpen && activeSet.size < 3) {
+        const addBtn = domEl('button', {
+          class: 'split-btn add',
+          type: 'button',
+          title: tHud('addStream'),
+          text: '+',
+        });
+        addBtn.addEventListener('click', (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          ev.stopImmediatePropagation();
+          window.location.href = `https://vibescroll.internal/add-pane?p=${item.id}`;
+        });
+        wrap.appendChild(addBtn);
+      } else if (isOpen && isMulti) {
+        const rmBtn = domEl('button', {
+          class: 'split-btn remove',
+          type: 'button',
+          title: tHud('removeStream'),
+          text: '−',
+        });
+        rmBtn.addEventListener('click', (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          ev.stopImmediatePropagation();
+          window.location.href = `https://vibescroll.internal/remove-pane?p=${item.id}`;
+        });
+        wrap.appendChild(rmBtn);
+      }
+
+      pill.appendChild(wrap);
+    });
+  }
+
   function ensureTopSwitcher() {
     if (!document.body) return;
     if (document.getElementById('vibescroll-top-host')) return;
@@ -1832,7 +1986,7 @@
         .pill {
           display: flex;
           align-items: center;
-          gap: 2px;
+          gap: 3px;
           padding: 3px;
           border-radius: 999px;
           background: rgba(14, 14, 17, 0.56);
@@ -1840,15 +1994,31 @@
           backdrop-filter: blur(14px);
           -webkit-backdrop-filter: blur(14px);
           box-shadow: 0 4px 16px rgba(0, 0, 0, 0.42);
-          opacity: 0.44;
+          opacity: 0.48;
           transition: opacity 0.16s ease, background 0.16s ease;
           font-family: "Segoe UI", system-ui, sans-serif;
         }
         .pill:hover {
           opacity: 1;
-          background: rgba(14, 14, 17, 0.9);
+          background: rgba(14, 14, 17, 0.92);
         }
-        button {
+        .tab-wrap {
+          display: inline-flex;
+          align-items: center;
+          border-radius: 999px;
+          transition: background 0.14s ease;
+        }
+        .tab-wrap:hover {
+          background: rgba(255, 255, 255, 0.08);
+        }
+        .tab-wrap.is-me {
+          background: var(--vs-accent, #f472b6);
+        }
+        .tab-wrap.is-peer {
+          background: rgba(255, 255, 255, 0.14);
+          box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
+        }
+        .tab-btn {
           all: unset;
           padding: 4px 10px;
           border-radius: 999px;
@@ -1856,71 +2026,57 @@
           font-weight: 600;
           color: #d4d4d8;
           cursor: pointer;
-          transition: background 0.12s ease, color 0.12s ease;
+          transition: color 0.12s ease;
           white-space: nowrap;
         }
-        button:hover {
+        .tab-btn:hover,
+        .tab-btn.active,
+        .tab-btn.peer {
           color: #ffffff;
-          background: rgba(255, 255, 255, 0.12);
         }
-        button.active {
+        .split-btn {
+          all: unset;
+          width: 0;
+          height: 18px;
+          margin-right: 0;
+          overflow: hidden;
+          opacity: 0;
+          border-radius: 999px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 13px;
+          font-weight: 700;
+          line-height: 1;
           color: #ffffff;
+          cursor: pointer;
+          transition: width 0.16s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.14s ease, margin 0.14s ease, background 0.12s ease;
+        }
+        .tab-wrap:hover .split-btn {
+          width: 18px;
+          margin-right: 3px;
+          opacity: 1;
+        }
+        .split-btn.add {
+          background: rgba(255, 255, 255, 0.22);
+        }
+        .split-btn.add:hover {
           background: var(--vs-accent, #f472b6);
+        }
+        .split-btn.remove {
+          background: rgba(0, 0, 0, 0.34);
+        }
+        .split-btn.remove:hover {
+          background: #ef4444;
         }
       `
     );
 
-    const pill = domEl('div', { class: 'pill' }, [
-      domEl('button', { 'data-p': 'instagram', type: 'button', text: 'Reels' }),
-      domEl('button', { 'data-p': 'tiktok', type: 'button', text: 'TikTok' }),
-      domEl('button', { 'data-p': 'youtube', type: 'button', text: 'Shorts' }),
-    ]);
-    shadow.appendChild(pill);
-
-    const kind = hostKind();
-    const currentKey = kind === 'tt' ? 'tiktok' : kind === 'yt' ? 'youtube' : 'instagram';
-
+    const pill = domEl('div', { class: 'pill' });
     pill.addEventListener('pointerdown', (ev) => ev.stopPropagation());
-    pill.querySelectorAll('button').forEach((btn) => {
-      if (btn.dataset.p === currentKey) btn.classList.add('active');
-      btn.addEventListener('click', (ev) => {
-        ev.preventDefault();
-        ev.stopPropagation();
-        ev.stopImmediatePropagation();
-        const target = btn.dataset.p;
-        const needYtShortsRedirect =
-          target === 'youtube' && currentKey === 'youtube' && !location.pathname.startsWith('/shorts');
-        if ((target === currentKey && !needYtShortsRedirect) || state.navigating) return;
-        state.navigating = true;
-        cancelActiveAnims();
-        clearTimeout(state.playTimer);
-        clearTimeout(state.domMarkTimer);
-        if (state.domObserver) {
-          try {
-            state.domObserver.disconnect();
-          } catch (_) {}
-          state.domObserver = null;
-        }
-        pill.querySelectorAll('button').forEach((b) => b.classList.toggle('active', b === btn));
-        showSplash();
-        document.querySelectorAll('video, audio').forEach((el) => {
-          try {
-            el.pause();
-            el.muted = true;
-          } catch (_) {}
-        });
-        const targetUrls = {
-          instagram: 'https://www.instagram.com/reels/',
-          tiktok: 'https://www.tiktok.com/foryou',
-          youtube: 'https://www.youtube.com/shorts',
-        };
-        // Persist chosen platform in Rust (does NOT trigger cross-thread win.navigate), then navigate locally
-        window.location.href = `https://vibescroll.internal/set-platform?p=${target}`;
-        setTimeout(() => {
-          window.location.replace(targetUrls[target] || targetUrls.instagram);
-        }, 60);
-      });
-    });
+    shadow.appendChild(pill);
+    state.topPill = pill;
+    renderTopSwitcher();
 
     document.body.appendChild(host);
     applyThemeToDom();
@@ -1968,7 +2124,7 @@
 
     if (state.hudEls.lockBtn) {
       const isLocked = !state.alwaysOpen;
-      state.hudEls.lockBtn.style.display = state.standaloneMode ? 'none' : '';
+      state.hudEls.lockBtn.style.display = state.aiMode ? '' : 'none';
       state.hudEls.lockBtn.dataset.locked = isLocked ? '1' : '0';
       state.hudEls.lockBtn.title = isLocked ? tHud('lockAuto') : tHud('lockOpen');
     }
@@ -2887,6 +3043,8 @@
     state.stallTicks = 0;
     state.pendingDirection = direction >= 0 ? 1 : -1;
     state.switchingUntil = now + 450;
+    state.navToken += 1;
+    const myNavToken = state.navToken;
     setShareOpen(false);
     if (state.hudEls) {
       state.hudEls.dock.classList.remove('has-pop');
@@ -2921,8 +3079,8 @@
         return;
       }
     } else if (targetVideo && targetVideo !== current) {
-      // Transition cleanly by exactly 1 video; sync underlying viewport afterward so
-      // Instagram lazy-loads the next neighbor without double-skipping.
+      // Transition cleanly by exactly 1 video; sync underlying viewport only near feed edges
+      // so Instagram lazy-loads the next neighbor without disrupting smooth mid-feed swipes.
       if (
         (state.pendingDirection > 0 && targetIdx >= videos.length - 2) ||
         (state.pendingDirection < 0 && targetIdx <= 1)
@@ -2944,30 +3102,34 @@
     }
 
     const pollNext = (attempt) => {
-      if (state.stageVideo !== current) {
+      if (state.navToken !== myNavToken || state.stageVideo !== current) {
         setLoadingIndicator(false);
         return;
       }
       const fresh = getOrderedFeedVideos();
       const newIdx = current ? fresh.indexOf(current) : -1;
-      let next =
-        newIdx >= 0 &&
-        newIdx + state.pendingDirection >= 0 &&
-        newIdx + state.pendingDirection < fresh.length
-          ? fresh[newIdx + state.pendingDirection]
-          : null;
+      let next = null;
 
-      if (!next) {
-        next = fresh.find((v) => v !== current && !v.paused && hasRenderableVideo(v));
-      }
-      if (!next && attempt >= 2) {
-        next = fresh.find((v) => v !== current && hasRenderableVideo(v));
+      if (state.pendingDirection > 0) {
+        // Strictly move forward (index > newIdx) — never wrap back to an earlier video at index 0
+        if (newIdx >= 0 && newIdx + 1 < fresh.length) {
+          next = fresh[newIdx + 1];
+        } else if (newIdx < 0) {
+          next = fresh.find((v) => v !== current && !v.paused && hasRenderableVideo(v));
+        }
+      } else {
+        if (newIdx > 0) {
+          next = fresh[newIdx - 1];
+        }
       }
 
       if (next && next !== current) {
         transitionToVideo(next, state.pendingDirection, true, false);
-      } else if (attempt < 5) {
-        setTimeout(() => pollNext(attempt + 1), 150);
+      } else if (attempt < 7) {
+        if (attempt === 3 && hostKind() !== 'tt') {
+          requestMoreReelsFromSite(current, state.pendingDirection);
+        }
+        setTimeout(() => pollNext(attempt + 1), 160);
       } else {
         setLoadingIndicator(false);
       }
@@ -3330,8 +3492,39 @@
       state.alwaysOpen = Boolean(enabled);
       syncHudIcons();
     },
-    setStandaloneMode(enabled) {
-      state.standaloneMode = Boolean(enabled);
+    setAudioOwner(owned) {
+      state.isAudioOwner = Boolean(owned);
+      const v = state.stageVideo || pickBestVideo();
+      if (v && !state.hidden) applyMediaPrefs(v);
+      syncHudIcons();
+    },
+    syncState(patch) {
+      if (!patch || typeof patch !== 'object') return;
+      if (Array.isArray(patch.visiblePlatforms)) state.visiblePlatforms = patch.visiblePlatforms;
+      if (Array.isArray(patch.activePanes)) state.activePanes = patch.activePanes;
+      if (typeof patch.isAudioOwner === 'boolean') state.isAudioOwner = patch.isAudioOwner;
+      if (typeof patch.aiMode === 'boolean') state.aiMode = patch.aiMode;
+      if (typeof patch.autoScroll === 'boolean') state.autoScroll = patch.autoScroll;
+      if (typeof patch.unmuteOnShow === 'boolean') state.unmuteOnShow = patch.unmuteOnShow;
+      if (typeof patch.alwaysOpen === 'boolean') state.alwaysOpen = patch.alwaysOpen;
+      if (typeof patch.volume === 'number' && Number.isFinite(patch.volume)) {
+        state.volume = Math.max(0, Math.min(1, patch.volume));
+        state.userMuted = state.volume <= 0.001;
+        if (state.volume > 0.02) state.lastNonZeroVolume = state.volume;
+      }
+      if (typeof patch.playbackRate === 'number') {
+        state.playbackRate = patch.playbackRate >= 1.75 ? 2.0 : 1.0;
+      }
+      if (typeof patch.accentHex === 'string' && patch.accentHex.startsWith('#')) {
+        state.accentHex = patch.accentHex;
+      }
+      if (typeof patch.language === 'string' && HUD_I18N[patch.language]) {
+        state.language = patch.language;
+      }
+      const v = state.stageVideo || pickBestVideo();
+      if (v && !state.hidden) applyMediaPrefs(v);
+      applyThemeToDom();
+      renderTopSwitcher();
       syncHudIcons();
     },
     setVolume(level) {

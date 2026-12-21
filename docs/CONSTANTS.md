@@ -2,13 +2,17 @@
 
 | Constant | Default | Range / Notes |
 |---|---|---|
+| `DEFAULT_MODE` | `free` | `free` (default standalone player) or `ai-coding` (optional harness mode) |
+| `DEFAULT_HOTKEY` | `Alt+Shift+V` | Global boss key (`RegisterHotKey`), empty string disables |
 | `HOOK_HOST` | `127.0.0.1` | Loopback only (hardcoded for security) |
 | `DEFAULT_PORT` | `47821` | Configurable in `config.json` (`1024..=65535`) |
-| `DEFAULT_DEBOUNCE_MS` | `600` | `0..=15000` ms before overlay appears |
+| `DEFAULT_DEBOUNCE_MS` | `600` | `0..=15000` ms before overlay appears in AI mode |
 | `STALE_SESSION_SECS` | `600` | Auto-expires orphaned busy session after 10 min |
-| `DEFAULT_SCALE_PERCENT` | `20` | `14..=35` (% of monitor width) |
-| `MIN_OVERLAY_WIDTH` | `280` | Logical pixels |
-| `MAX_OVERLAY_WIDTH` | `480` | Logical pixels |
+| `DEFAULT_SCALE_PERCENT` | `22` | `14..=35` (% of monitor width per pane) |
+| `MIN_PANE_WIDTH` | `280` | Logical pixels (clamped down to `240` when fitting 3 panes on smaller screens) |
+| `MAX_PANE_WIDTH` | `480` | Logical pixels per pane |
+| `PANE_GAP` | `2` | Logical pixels between side-by-side streams |
+| `MAX_ACTIVE_PANES` | `3` | Simultaneous side-by-side platform streams |
 | `ASPECT_RATIO` | `9:16` | Vertical short-video aspect ratio |
 | `EDGE_MARGIN_X` | `16` | Logical pixels from window/screen edge |
 | `EDGE_MARGIN_TOP` | `16` | Logical pixels from top edge |
@@ -17,8 +21,8 @@
 
 ## Supported Platforms
 
-| Platform Key | URL |
-|---|---|
-| `instagram` | `https://www.instagram.com/reels/` |
-| `tiktok` | `https://www.tiktok.com/foryou` |
-| `youtube` | `https://www.youtube.com/shorts` |
+| Platform Key | Feed URL | Login URL |
+|---|---|---|
+| `instagram` | `https://www.instagram.com/reels/` | `https://www.instagram.com/accounts/login/` |
+| `tiktok` | `https://www.tiktok.com/foryou` | `https://www.tiktok.com/login` |
+| `youtube` | `https://www.youtube.com/shorts` | `https://accounts.google.com/ServiceLogin?service=youtube&continue=https://www.youtube.com/shorts` |

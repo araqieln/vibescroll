@@ -12,10 +12,10 @@
       {
         "label": "settings",
         "title": "VibeScroll",
-        "width": 476,
-        "height": 580,
-        "minWidth": 440,
-        "minHeight": 540,
+        "width": 500,
+        "height": 640,
+        "minWidth": 460,
+        "minHeight": 580,
         "resizable": true,
         "visible": false,
         "center": true

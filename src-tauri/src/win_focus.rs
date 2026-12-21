@@ -22,9 +22,33 @@ impl WindowRect {
 mod imp {
     use super::WindowRect;
 
+    const GWL_STYLE: i32 = -16;
     const GWL_EXSTYLE: i32 = -20;
     const WS_EX_TOOLWINDOW: isize = 0x0000_0080;
+    const WS_EX_CLIENTEDGE: isize = 0x0000_0200;
+    const WS_EX_WINDOWEDGE: isize = 0x0000_0100;
+    const WS_CAPTION: isize = 0x00C0_0000;
+    const WS_THICKFRAME: isize = 0x0004_0000;
+    const WS_BORDER: isize = 0x0080_0000;
+    const WS_DLGFRAME: isize = 0x0040_0000;
+    const WS_SYSMENU: isize = 0x0008_0000;
+    const WS_MINIMIZEBOX: isize = 0x0002_0000;
+    const WS_MAXIMIZEBOX: isize = 0x0001_0000;
+    const WS_POPUP: isize = 0x8000_0000u32 as isize;
     const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
+    const HWND_TOPMOST: isize = -1;
+    const SWP_NOSIZE: u32 = 0x0001;
+    const SWP_NOMOVE: u32 = 0x0002;
+    const SWP_NOZORDER: u32 = 0x0004;
+    const SWP_NOACTIVATE: u32 = 0x0010;
+    const SWP_FRAMECHANGED: u32 = 0x0020;
+    const QUNS_RUNNING_D3D_FULL_SCREEN: i32 = 3;
+    const DWMWA_USE_IMMERSIVE_DARK_MODE: u32 = 20;
+    const DWMWA_WINDOW_CORNER_PREFERENCE: u32 = 33;
+    const DWMWCP_ROUND: u32 = 2;
+    const DWMWA_BORDER_COLOR: u32 = 34;
+    const DWMWA_COLOR_NONE: u32 = 0xFFFF_FFFE;
+    const GCLP_HBRBACKGROUND: i32 = -10;
 
     #[repr(C)]
     struct Rect {
@@ -48,6 +72,41 @@ mod imp {
         fn IsWindow(hwnd: isize) -> i32;
         fn IsIconic(hwnd: isize) -> i32;
         fn IsWindowVisible(hwnd: isize) -> i32;
+        fn SetWindowPos(
+            hwnd: isize,
+            hwnd_insert_after: isize,
+            x: i32,
+            y: i32,
+            cx: i32,
+            cy: i32,
+            u_flags: u32,
+        ) -> i32;
+    }
+
+    #[link(name = "shell32")]
+    extern "system" {
+        fn SHQueryUserNotificationState(pquns: *mut i32) -> i32;
+    }
+
+    #[link(name = "dwmapi")]
+    extern "system" {
+        fn DwmSetWindowAttribute(
+            hwnd: isize,
+            dw_attribute: u32,
+            pv_attribute: *const std::ffi::c_void,
+            cb_attribute: u32,
+        ) -> i32;
+    }
+
+    #[link(name = "gdi32")]
+    extern "system" {
+        fn GetStockObject(i: i32) -> isize;
+    }
+
+    #[link(name = "user32")]
+    extern "system" {
+        fn SetClassLongPtrW(hwnd: isize, n_index: i32, dw_new_long: isize) -> isize;
+        fn SetWindowLongPtrW(hwnd: isize, n_index: i32, dw_new_long: isize) -> isize;
     }
 
     #[link(name = "kernel32")]
@@ -324,6 +383,96 @@ mod imp {
         }
         collector.first_harness.or(collector.first_non_shell)
     }
+
+    /// Reasserts HWND_TOPMOST without activating or stealing focus (keeps borderless games focused).
+    pub fn reassert_topmost_noactivate(hwnd: isize) {
+        if hwnd == 0 {
+            return;
+        }
+        unsafe {
+            SetWindowPos(
+                hwnd,
+                HWND_TOPMOST,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            );
+        }
+    }
+
+    /// Detects Direct3D exclusive fullscreen (Windows cannot composite desktop overlays over it).
+    pub fn is_exclusive_fullscreen() -> bool {
+        let mut state: i32 = 0;
+        let hr = unsafe { SHQueryUserNotificationState(&mut state) };
+        hr == 0 && state == QUNS_RUNNING_D3D_FULL_SCREEN
+    }
+
+    /// Eliminates white Win32 non-client border & host background bleed around frameless overlay.
+    /// When `frameless` is true, strips WS_CAPTION/WS_BORDER/WS_THICKFRAME so WindowRect == ClientRect
+    /// (zero 7px Win32 non-client margin) while keeping Windows 11 rounded corners and no resize handles.
+    pub fn apply_borderless_dark_chrome(hwnd: isize, frameless: bool) {
+        if hwnd == 0 {
+            return;
+        }
+        unsafe {
+            let black_brush = GetStockObject(4);
+            if black_brush != 0 {
+                SetClassLongPtrW(hwnd, GCLP_HBRBACKGROUND, black_brush);
+            }
+            if frameless {
+                let style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+                let stripped = (style
+                    & !(WS_CAPTION
+                        | WS_THICKFRAME
+                        | WS_BORDER
+                        | WS_DLGFRAME
+                        | WS_SYSMENU
+                        | WS_MINIMIZEBOX
+                        | WS_MAXIMIZEBOX))
+                    | WS_POPUP;
+                if stripped != style {
+                    SetWindowLongPtrW(hwnd, GWL_STYLE, stripped);
+                }
+                let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+                let ex_stripped = ex & !(WS_EX_CLIENTEDGE | WS_EX_WINDOWEDGE);
+                if ex_stripped != ex {
+                    SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex_stripped);
+                }
+                SetWindowPos(
+                    hwnd,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+                );
+            }
+            let dark: u32 = 1;
+            DwmSetWindowAttribute(
+                hwnd,
+                DWMWA_USE_IMMERSIVE_DARK_MODE,
+                (&dark as *const u32) as *const std::ffi::c_void,
+                std::mem::size_of::<u32>() as u32,
+            );
+            let corner: u32 = DWMWCP_ROUND;
+            DwmSetWindowAttribute(
+                hwnd,
+                DWMWA_WINDOW_CORNER_PREFERENCE,
+                (&corner as *const u32) as *const std::ffi::c_void,
+                std::mem::size_of::<u32>() as u32,
+            );
+            let no_border: u32 = DWMWA_COLOR_NONE;
+            DwmSetWindowAttribute(
+                hwnd,
+                DWMWA_BORDER_COLOR,
+                (&no_border as *const u32) as *const std::ffi::c_void,
+                std::mem::size_of::<u32>() as u32,
+            );
+        }
+    }
 }
 
 #[cfg(not(target_os = "windows"))]
@@ -354,9 +503,15 @@ mod imp {
     pub fn detect_harness_window() -> Option<isize> {
         None
     }
+    pub fn reassert_topmost_noactivate(_hwnd: isize) {}
+    pub fn is_exclusive_fullscreen() -> bool {
+        false
+    }
+    pub fn apply_borderless_dark_chrome(_hwnd: isize, _frameless: bool) {}
 }
 
 pub use imp::{
-    detect_harness_window, foreground_window, is_own_window, is_transient_os_switcher,
-    is_window_usable, window_process_name, window_rect,
+    apply_borderless_dark_chrome, detect_harness_window, foreground_window,
+    is_exclusive_fullscreen, is_own_window, is_transient_os_switcher, is_window_usable,
+    reassert_topmost_noactivate, window_process_name, window_rect,
 };

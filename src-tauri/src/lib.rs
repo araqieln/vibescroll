@@ -1,13 +1,15 @@
 mod config;
+mod hotkey;
 mod overlay;
 mod server;
 mod state;
 mod win_focus;
 
-use config::{load_config, save_config as persist_config, AppConfig};
-use overlay::{apply_config_to_overlay_async, hide_overlay_sync, next_video_async};
+use config::{load_config, AppConfig, AppMode, Platform};
+use overlay::{hide_overlay_sync, next_video_async, open_login_window_async, sync_panes_async};
 use server::spawn_hook_server;
 use state::{SharedState, StatusSnapshot};
+use std::thread;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, State, WindowEvent};
@@ -32,21 +34,35 @@ async fn save_config(
     config: AppConfig,
 ) -> Result<AppConfig, String> {
     let prev = state.get_config();
-    let old_url = prev.target_url();
-    let clean = config.sanitized();
-    let new_url = clean.target_url();
-    persist_config(&app, &clean)?;
-    state.update_config(clean.clone());
-    let nav = if old_url != new_url {
-        Some(new_url)
+    let clean_incoming = config.sanitized();
+
+    // Validate & register global hotkey before persisting
+    if prev.hotkey != clean_incoming.hotkey {
+        hotkey::update_hotkey(&clean_incoming.hotkey)?;
+    }
+
+    let clean = state.mutate_config(&app, |c| {
+        *c = clean_incoming.clone();
+    })?;
+
+    if (prev.volume - clean.volume).abs() > 0.001 {
+        overlay::sync_panes_with_volume_async(&app);
     } else {
-        None
-    };
-    apply_config_to_overlay_async(&app, nav);
-    if !prev.standalone_mode && clean.standalone_mode {
-        // Switching into Standalone Shorts mode: show freely as an independent player
-        state.manual_show(&app, false);
-    } else if !clean.standalone_mode {
+        sync_panes_async(&app);
+    }
+
+    if prev.mode != clean.mode {
+        if clean.mode == AppMode::Free {
+            if clean.onboarded {
+                state.manual_show(&app, false);
+            }
+        } else if !clean.always_open {
+            let snap = state.snapshot();
+            if snap.active_sessions.is_empty() && snap.overlay_visible {
+                state.manual_hide(&app);
+            }
+        }
+    } else if clean.is_ai_mode() {
         if !prev.always_open && clean.always_open {
             overlay::show_overlay_async(&app, false);
         } else if prev.always_open && !clean.always_open {
@@ -56,7 +72,74 @@ async fn save_config(
             }
         }
     }
+
     Ok(clean)
+}
+
+#[tauri::command]
+async fn set_hotkey(
+    app: AppHandle,
+    state: State<'_, SharedState>,
+    hotkey_str: String,
+) -> Result<AppConfig, String> {
+    let trimmed = hotkey_str.trim().to_string();
+    hotkey::update_hotkey(&trimmed)?;
+    state.mutate_config(&app, |c| {
+        c.hotkey = trimmed;
+    })
+}
+
+#[tauri::command]
+async fn open_platform_login(app: AppHandle, platform: String) -> Result<(), String> {
+    let target = Platform::from_id(&platform)
+        .ok_or_else(|| format!("Unknown platform: {platform}"))?;
+    open_login_window_async(&app, target);
+    Ok(())
+}
+
+#[tauri::command]
+async fn set_platform_connected(
+    app: AppHandle,
+    state: State<'_, SharedState>,
+    platform: String,
+    connected: bool,
+) -> Result<AppConfig, String> {
+    let target = Platform::from_id(&platform)
+        .ok_or_else(|| format!("Unknown platform: {platform}"))?;
+    let updated = state.mutate_config(&app, |c| {
+        if let Some(entry) = c.platforms.iter_mut().find(|p| p.id == target) {
+            entry.connected = connected;
+            if connected {
+                entry.visible = true;
+            }
+        }
+    })?;
+    sync_panes_async(&app);
+    Ok(updated)
+}
+
+#[tauri::command]
+async fn complete_onboarding(
+    app: AppHandle,
+    state: State<'_, SharedState>,
+) -> Result<AppConfig, String> {
+    let updated = state.mutate_config(&app, |c| {
+        c.onboarded = true;
+        // If user skipped all connects, enable YouTube Shorts so player isn't empty
+        if !c.platforms.iter().any(|p| p.connected) {
+            if let Some(yt) = c.platforms.iter_mut().find(|p| p.id == Platform::Youtube) {
+                yt.connected = true;
+                yt.visible = true;
+            }
+            c.platform = Platform::Youtube;
+        }
+    })?;
+
+    if let Some(settings_win) = app.get_webview_window("settings") {
+        let _ = settings_win.hide();
+    }
+    state.manual_show(&app, true);
+    Ok(updated)
 }
 
 #[tauri::command]
@@ -106,17 +189,6 @@ async fn next_video(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-#[tauri::command]
-async fn toggle_enabled(
-    app: AppHandle,
-    state: State<'_, SharedState>,
-) -> Result<StatusSnapshot, String> {
-    let next = !state.get_config().enabled;
-    state.set_enabled(&app, next);
-    let _ = persist_config(&app, &state.get_config());
-    Ok(state.snapshot())
-}
-
 pub(crate) fn show_settings_window(app: &AppHandle) {
     if let Some(win) = app.get_webview_window("settings") {
         let _ = win.show();
@@ -127,30 +199,16 @@ pub(crate) fn show_settings_window(app: &AppHandle) {
 
 fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     let show_item =
-        MenuItem::with_id(app, "toggle_overlay", "Show / Hide Overlay", true, None::<&str>)?;
+        MenuItem::with_id(app, "toggle_overlay", "Show / Hide Player", true, None::<&str>)?;
     let next_item = MenuItem::with_id(app, "next_video", "Next Video", true, None::<&str>)?;
-    let pause_item = MenuItem::with_id(
-        app,
-        "toggle_enabled",
-        "Pause / Resume Automation",
-        true,
-        None::<&str>,
-    )?;
     let settings_item =
-        MenuItem::with_id(app, "open_settings", "Open VibeScroll", true, None::<&str>)?;
+        MenuItem::with_id(app, "open_settings", "Settings", true, None::<&str>)?;
     let sep = PredefinedMenuItem::separator(app)?;
     let quit_item = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
 
     let menu = Menu::with_items(
         app,
-        &[
-            &show_item,
-            &next_item,
-            &pause_item,
-            &settings_item,
-            &sep,
-            &quit_item,
-        ],
+        &[&show_item, &next_item, &settings_item, &sep, &quit_item],
     )?;
 
     let mut builder = TrayIconBuilder::with_id("main-tray")
@@ -158,23 +216,24 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
         .tooltip("VibeScroll")
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| {
-            let shared = app.state::<SharedState>();
+            // Never acquire op_lock synchronously on the main thread (prevents Event 1002 deadlock)
+            let handle = app.clone();
             match event.id.as_ref() {
                 "toggle_overlay" => {
-                    let _ = shared.toggle_overlay(app);
+                    thread::spawn(move || {
+                        let shared = handle.state::<SharedState>();
+                        let _ = shared.toggle_boss_hide(&handle);
+                    });
                 }
                 "next_video" => {
                     next_video_async(app);
                 }
-                "toggle_enabled" => {
-                    let next = !shared.get_config().enabled;
-                    shared.set_enabled(app, next);
-                    let _ = persist_config(app, &shared.get_config());
-                }
                 "open_settings" => show_settings_window(app),
                 "quit" => {
-                    hide_overlay_sync(app);
-                    app.exit(0);
+                    thread::spawn(move || {
+                        hide_overlay_sync(&handle);
+                        handle.exit(0);
+                    });
                 }
                 _ => {}
             }
@@ -210,11 +269,21 @@ pub fn run() {
         .setup(move |app| {
             let cfg = load_config(app.handle());
             let port = cfg.port;
+            let initial_hotkey = cfg.hotkey.clone();
+            let onboarded = cfg.onboarded;
+            let ai_mode = cfg.is_ai_mode();
             let shared = SharedState::new(cfg);
 
             app.manage(shared.clone());
             shared.spawn_watchdog(app.handle().clone());
-            spawn_hook_server(app.handle().clone(), shared.clone(), port);
+            spawn_hook_server(
+                app.handle().clone(),
+                shared.clone(),
+                port,
+                open_settings_on_start,
+                initial_busy.clone(),
+            );
+            hotkey::start_hotkey_service(app.handle().clone(), shared.clone(), &initial_hotkey);
             setup_tray(app.handle())?;
 
             if let Some(settings_win) = app.get_webview_window("settings") {
@@ -227,20 +296,24 @@ pub fn run() {
                 });
             }
 
-            if let Some(sid) = initial_busy.clone() {
-                let session = if sid.is_empty() {
-                    "default".to_string()
+            if !onboarded {
+                // First run: open Settings onboarding so user connects YouTube / Instagram / TikTok first
+                show_settings_window(app.handle());
+            } else if let Some(sid) = initial_busy.clone() {
+                if ai_mode {
+                    let session = if sid.is_empty() {
+                        "default".to_string()
+                    } else {
+                        sid
+                    };
+                    shared.mark_busy_immediate(app.handle(), session);
                 } else {
-                    sid
-                };
-                // Cold-launched by a hook: start overlay immediately (no extra debounce on top of boot time)
-                shared.mark_busy_immediate(app.handle(), session);
+                    // AI mode is off: ignore cold hook trigger and stay quiet in tray
+                }
             } else if open_settings_on_start {
                 show_settings_window(app.handle());
-                overlay::prewarm_overlay_async(app.handle());
             } else {
-                // Launched manually without flags: jump straight to the overlay;
-                // settings stay hidden until the gear icon or tray is clicked.
+                // Standard launch: jump straight into the standalone shorts player
                 shared.manual_show(app.handle(), true);
             }
 
@@ -250,12 +323,15 @@ pub fn run() {
             get_status,
             get_config,
             save_config,
+            set_hotkey,
+            open_platform_login,
+            set_platform_connected,
+            complete_onboarding,
             show_overlay,
             hide_overlay,
             simulate_busy,
             simulate_idle,
             next_video,
-            toggle_enabled,
         ])
         .run(tauri::generate_context!())
         .expect("error while running VibeScroll");

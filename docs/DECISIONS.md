@@ -30,3 +30,18 @@
 - **Date:** 2026-12-21
 - **Decision:** Pin the overlay to the active AI harness via Win32 foreground process matching (`QueryFullProcessImageNameW`), transient `Alt+Tab` switcher filtering (`GetClassNameW`), and automatic suspend/resume — never cross-process `SetWindowLongPtrW(GWLP_HWNDPARENT)`.
 - **Rationale:** Cross-process Win32 window ownership attaches both processes' input queues and causes synchronous UI deadlocks (`Application Hang`, Event ID 1002) between WebView2 and Electron harnesses such as Antigravity or VS Code.
+
+## ADR-007: Unified Host Window + Child WebViews (`Window::add_child`) for Multi-Stream Split View
+- **Date:** 2026-12-21
+- **Decision:** Implement 1–3 side-by-side platform streams inside a single non-resizable host `Window` using Tauri v2's `Window::add_child` (`unstable` feature, pinned `tauri = "=2.13.1"`) sharing one `data_directory` and identical `BROWSER_ARGS`, with single `audio_owner` enforcement.
+- **Rationale:** One host window guarantees atomic show/hide, boss-key toggling, topmost ordering over borderless games, and zero inter-pane z-order/Alt-Tab drift compared to managing 3 separate windows.
+
+## ADR-008: Dedicated Win32 `RegisterHotKey` Thread for Global Boss Key
+- **Date:** 2026-12-21
+- **Decision:** Run `RegisterHotKey` / `GetMessageW` on a dedicated OS thread (`hotkey.rs`) that spawns work off the Tauri main thread and toggles a dedicated `boss_hidden` flag without mutating persisted config.
+- **Rationale:** Works reliably inside borderless/windowed games without anti-cheat issues (`WH_KEYBOARD_LL` avoided), adds zero external crate bloat, and guarantees the main thread never contends on `op_lock`.
+
+## ADR-009: Free Standalone Mode as Default with Optional AI Coding Mode
+- **Date:** 2026-12-21
+- **Decision:** Replace overlapping mode booleans (`standalone_mode` / `always_open` / `pin_to_harness`) with an explicit `AppMode` (`Free` default | `AiCoding` optional) and an ordered `platforms` list (`Vec<PlatformEntry>`) persisted atomically via temp-file rename.
+- **Rationale:** Eliminates 8-state boolean ambiguity, delivers immediate value as a standalone multi-platform shorts player with guided onboarding, and keeps the loopback hook server bound in Free mode (returning `{"ignored": true}`) so existing harness hooks never spawn duplicate processes.

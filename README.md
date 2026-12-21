@@ -5,8 +5,8 @@
 <h1 align="center">VibeScroll</h1>
 
 <p align="center">
-  <strong>ADHD solver for vibecoders.</strong><br/>
-  A lightweight native desktop overlay that automatically pops up <strong>Instagram Reels</strong>, <strong>TikTok</strong>, or <strong>YouTube Shorts</strong> while your AI coding harness thinks — and mutes, pauses, and vanishes the instant it replies.
+  <strong>A fast, lightweight desktop player for Instagram Reels, TikTok, and YouTube Shorts.</strong><br/>
+  Watch 1, 2, or 3 short-video feeds side-by-side in a clean borderless mini window that stays above apps and borderless games — with a global hide/show hotkey and an optional <strong>AI Coding Harness Mode</strong>.
 </p>
 
 <p align="center">
@@ -20,59 +20,33 @@
 
 ## Why VibeScroll?
 
-Waiting 15–90 seconds for Claude Code, Codex, Antigravity, or a local LLM in OpenCode to finish thinking usually turns into Alt-Tabbing to a browser and forgetting you were coding at all.
+Watching Reels, TikTok, or Shorts on desktop usually means heavy browser tabs full of sidebars, clutter, inconsistent scrolling, and constant Alt-Tabbing.
 
-VibeScroll keeps you right inside your editor:
-- You send a prompt → VibeScroll silently wakes up in the corner of your harness window (`0.6s` default delay so instant answers never flash it).
-- You scroll Reels, TikTok, or Shorts right there with your mouse wheel.
-- The moment your agent finishes or asks for input → VibeScroll cuts the audio, pauses the video, and disappears automatically.
-- No manual app launching. No browser extension bloat. No Electron RAM tax.
+VibeScroll gives you a dedicated native desktop mini-player:
+- **Clean full-bleed vertical video** — strips sidebars, nav chrome, and feed clutter automatically while leaving login & 2FA screens untouched.
+- **Multi-Stream Split View (1x / 2x / 3x)** — hover any inactive platform tab in the top bar and click **`+`** to stream two or three platforms side-by-side simultaneously, each auto-scrolling independently. Hover and click **`−`** to shrink back to 1 pane.
+- **First-run account setup & custom tab order** — connect only the platforms you want on first launch, reorder them (`1st / 2nd / 3rd`), or hide/unhide any platform in Settings.
+- **Always-on-top & Global Boss Key** — stays cleanly above apps and borderless-fullscreen games without stealing focus; press your custom global shortcut (default `Alt+Shift+V`) anywhere to mute/hide or instantly restore.
+- **Optional AI Coding Mode** — turn on the extra **AI Mode** tab if you want VibeScroll to wake up automatically while **Claude Code**, **OpenCode**, **Codex**, or **Antigravity** is thinking and vanish the instant it replies.
 
 ---
 
-## 1-Prompt Install (Let Your AI Harness Set It Up)
+## Quick Start
 
-Copy and paste this into **Claude Code**, **OpenCode**, **Codex**, or **Antigravity**:
-
-```text
-Install VibeScroll from https://github.com/araqieln/vibescroll:
-1. Clone it into a local directory outside my current repo.
-2. Build the release binary: cargo build --release --manifest-path src-tauri/Cargo.toml
-3. Wire the hook for my harness without overwriting my existing hooks:
-   python hooks/install-hooks.py --target <claude|opencode|codex|antigravity>
-```
-
-### Manual Setup (2 Commands)
-
-**Prerequisites:** [Rust (`cargo`)](https://rustup.rs/) and Python 3. Windows 10/11 already ships with Edge WebView2.
+**Prerequisites:** [Rust (`cargo`)](https://rustup.rs/) and Windows 10/11 (Edge WebView2 is built in).
 
 ```bash
-# 1. Build the single native release binary
+# Build the native release binary
 cargo build --release --manifest-path src-tauri/Cargo.toml
 
-# 2. Connect your AI harness (non-destructive; keeps existing hooks intact)
-python hooks/install-hooks.py --target claude       # Claude Code (~/.claude/settings.json or CLAUDE_CONFIG_DIR)
-python hooks/install-hooks.py --target opencode     # OpenCode v2 (~/.config/opencode/plugins/vibescroll.js)
-python hooks/install-hooks.py --target codex        # Codex (~/.codex/hooks.json)
-python hooks/install-hooks.py --target antigravity  # Antigravity (.agents/hooks.json)
-python hooks/install-hooks.py --target all          # Auto-detect and wire all installed harnesses
+# Run VibeScroll
+src-tauri/target/release/vibescroll.exe
 ```
 
-To cleanly uninstall hooks at any time:
-
-```bash
-python hooks/install-hooks.py --target claude --uninstall
-```
-
----
-
-## First Run
-
-After wiring the hook (or running `src-tauri/target/release/vibescroll.exe` directly):
-
-1. VibeScroll starts **unlocked (🔓 Keep Always Open)** on first install so you can comfortably sign in to Instagram, TikTok, or YouTube without the window disappearing mid-login.
-2. Once signed in, click the animated **🔒 Lock** button in the overlay's bottom dock to lock it to AI activity — from then on it pops up only while your model works and vanishes the moment it replies.
-3. Want to use VibeScroll purely as a standalone mini Reels/TikTok/Shorts player without any AI harness? Toggle **Standalone Shorts mode** in Settings (click **⚙** or the tray icon).
+On first launch, VibeScroll opens the **Account Setup** screen:
+1. Click **Sign In** on Instagram Reels, TikTok, or YouTube Shorts (or **Add Without Account** for TikTok/YouTube). Your session is detected automatically and stored locally in a persistent WebView2 profile.
+2. Click **Start Watching** — only your connected platforms appear in the top bar.
+3. Click the **⚙** gear icon (or the system tray icon) anytime to reorder platforms, set your global hide/show shortcut, pick a corner/size, or enable optional AI Mode.
 
 ---
 
@@ -80,60 +54,67 @@ After wiring the hook (or running `src-tauri/target/release/vibescroll.exe` dire
 
 | Feature | Details |
 |---|---|
-| **3 Platforms, 1 Switcher** | Instant top-bar toggle between **Instagram Reels**, **TikTok**, and **YouTube Shorts** with a frosted loading curtain so raw site chrome never flashes. |
-| **Pure Full-Bleed Video** | Strips sidebars, menus, and feed clutter automatically while leaving login / 2FA / consent screens completely untouched. |
-| **Consistent Wheel & Keys** | Blocks native double-skips so one mouse wheel notch or `↑`/`↓` press moves cleanly by exactly one video across all three platforms. |
-| **Platform-Aware Bottom HUD** | **Like** (hover reveals animated Like & Comment stats), **Save / Bookmark** (IG & TikTok), **Repost** (TikTok), **Share** (Copy clean URL or native DM sheet on IG & TikTok), **1x / 2x** speed, **Auto-scroll** on loop/end, **Volume** hover slider, **Settings**, and **Hide**. |
-| **Seekable Timeline** | Thin YouTube-style red progress bar with `elapsed / duration` right above the dock. |
-| **Smart Harness Pinning** | Anchors to your active coding harness window, ignores transient `Alt+Tab` switchers, and automatically hides when you switch to another app. |
-| **Animated Lock (🔒 / 🔓)** | Starts unlocked on first run for smooth login; click the lock icon in the dock to lock it to AI-only auto-popup/hide, or unlock anytime to keep it open. |
-| **Standalone Shorts Mode** | Optional toggle in Settings to run VibeScroll as an independent mini Reels/TikTok/Shorts desktop player with zero harness dependency. |
-| **Themes & Languages** | 6 accent colors × 3 surfaces (`Obsidian`, `Midnight`, `Paper`) and 4 languages (`English`, `Türkçe`, `Deutsch`, `日本語`). |
+| **Multi-Stream Split View** | Hover any platform tab and click **`+`** to watch up to **3 platforms simultaneously side-by-side** in one unified host window (`Window::add_child`), each scrolling and playing audio independently with per-pane volume/mute controls. |
+| **Platform Manager & Onboarding** | Guided first-run setup with automatic session cookie detection. Only connected & visible platforms appear in the top bar, in your exact chosen order. |
+| **Fixed-Resolution Mini Window** | Non-resizable (`resizable: false`) borderless window sized strictly by your Scale % and active pane count, with automatic monitor-width clamping so 2–3 panes never overflow off-screen. |
+| **Global Hide / Show Hotkey** | Native Win32 `RegisterHotKey` boss key (default `Alt+Shift+V`, customizable in Settings) works even inside games — mutes & pauses every stream immediately and restores the exact same layout on the next press. |
+| **Always-on-Top Over Games** | Stays above normal windows and borderless-fullscreen games without stealing focus (`SetWindowPos` + `SWP_NOACTIVATE`). |
+| **Consistent Wheel & Keyboard** | Blocks native double-skips so one mouse wheel notch or `↑` / `↓` moves cleanly by exactly one video across Reels, TikTok, and Shorts. |
+| **Platform-Aware Bottom HUD** | **Like** (hover reveals animated Like & Comment stats), **Save / Bookmark** (IG & TikTok), **Repost** (TikTok), **Share** (Copy clean URL or native DM sheet on IG & TikTok), **1x / 2x** speed, **Auto-scroll**, **Volume** hover slider, **Settings**, and **Hide**. |
+| **Seekable Timeline** | Thin YouTube-style red progress bar with `elapsed / duration` right above the bottom dock. |
+| **Persistent Settings & Themes** | Atomic `config.json` persistence, 6 accent colors × 3 surfaces (`Obsidian`, `Midnight`, `Paper`), and 4 languages (`English`, `Türkçe`, `Deutsch`, `日本語`). |
+| **Optional AI Coding Mode** | Off by default. Enable it in the **AI Mode** tab to automatically pop up while your AI coding harness thinks and hide the moment it replies (includes animated 🔒/🔓 dock lock and harness pinning). |
 
 ---
 
-## Supported Harnesses
+## Optional: AI Coding Harness Mode
+
+Want VibeScroll to pop up only while your AI agent is thinking?
+
+1. Enable **AI Coding Harness Mode** in **Settings → AI Mode**.
+2. Wire your harness hook (non-destructive; keeps all existing hooks intact):
+
+```bash
+python hooks/install-hooks.py --target claude       # Claude Code
+python hooks/install-hooks.py --target opencode     # OpenCode v2+
+python hooks/install-hooks.py --target codex        # Codex
+python hooks/install-hooks.py --target antigravity  # Antigravity
+python hooks/install-hooks.py --target all          # Auto-detect all installed harnesses
+```
+
+Or paste this 1-prompt install directly into your AI coding harness:
+
+```text
+Install VibeScroll from https://github.com/araqieln/vibescroll:
+1. Clone it into a local directory outside my current repo.
+2. Build the release binary: cargo build --release --manifest-path src-tauri/Cargo.toml
+3. Wire the hook for my harness without overwriting existing hooks:
+   python hooks/install-hooks.py --target <claude|opencode|codex|antigravity>
+```
 
 | Harness | Integration | Events |
 |---|---|---|
 | **Claude Code** | `settings.json` command hooks | `UserPromptSubmit` / `PreToolUse` → busy · `Stop` / `Notification` / `SessionEnd` → idle |
-| **OpenCode (v2+)** | Native ESM plugin (`plugins/vibescroll.js`) | `session.status` (`busy`/`retry`/`idle`), `tool.execute.before`, `session.idle`, `permission.asked`, `question.asked` |
+| **OpenCode (v2+)** | Native ESM plugin (`plugins/vibescroll.js`) | `session.status`, `tool.execute.before`, `session.idle`, `permission.asked`, `question.asked` |
 | **Codex** | `hooks.json` command hooks | `UserPromptSubmit` / `PreToolUse` → busy · `Stop` / `Notification` → idle |
 | **Antigravity** | `.agents/hooks.json` | `PreInvocation` → busy · `Stop` → idle |
-| **Anything else** | Direct loopback HTTP API | `POST http://127.0.0.1:47821/busy` & `POST http://127.0.0.1:47821/idle` |
-
----
-
-## Loopback HTTP API
-
-VibeScroll embeds a tiny loopback-only HTTP server on `127.0.0.1:47821` (configurable in `config.json`):
-
-```bash
-# Wake up overlay for a session
-curl -s -X POST "http://127.0.0.1:47821/busy?session=my-agent"
-
-# Mute, pause, and hide immediately when done
-curl -s -X POST "http://127.0.0.1:47821/idle?session=my-agent"
-
-# Check live state
-curl -s "http://127.0.0.1:47821/status"
-```
+| **Custom** | Loopback HTTP API | `POST http://127.0.0.1:47821/busy` & `POST http://127.0.0.1:47821/idle` |
 
 ---
 
 ## Security & Privacy
 
-- **Loopback-only & CSRF-hardened:** The HTTP server binds strictly to `127.0.0.1`, validates `Host` (`127.0.0.1` / `localhost`), rejects requests with a browser `Origin` header (`403`), and requires `POST` for all state-changing endpoints (`405` on `GET`).
-- **Isolated IPC:** Only the local settings window has Tauri IPC capabilities; external web pages inside the overlay have zero access to native commands.
-- **Local-only storage:** Cookies, sessions, and `config.json` live strictly in your OS app-data directories (`%LOCALAPPDATA%\dev.vibescroll.app` and `%APPDATA%\dev.vibescroll.app`).
-- **Fail-open hooks:** Hook scripts time out in `250ms` and always exit `0`, so VibeScroll can never block or crash your AI harness.
+- **Loopback-only & CSRF-hardened:** The optional hook server binds strictly to `127.0.0.1`, validates `Host` (`127.0.0.1` / `localhost`), rejects browser `Origin` headers (`403`), and enforces `POST` on state-changing routes (`405` on `GET`).
+- **Isolated IPC:** Only the local Settings window has Tauri IPC access; external video sites inside player panes have zero access to native commands.
+- **Local-only storage:** Cookies, sessions, and atomic `config.json` stay strictly in your OS app-data directories (`%LOCALAPPDATA%\dev.vibescroll.app` and `%APPDATA%\dev.vibescroll.app`).
+- **Anti-cheat friendly hotkey:** Uses standard Win32 `RegisterHotKey` rather than low-level keyboard hooks (`WH_KEYBOARD_LL`).
 - **Zero telemetry:** No analytics, no tracking, no external backend.
 
 ---
 
 ## Architecture & Docs
 
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — System overview, state machine, and module layout
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — Multi-pane window architecture, state machine, and module layout
 - [docs/DECISIONS.md](docs/DECISIONS.md) — Architecture Decision Records (ADRs)
 - [docs/CONSTANTS.md](docs/CONSTANTS.md) — Ports, defaults, and bounds
 - [BACKLOG.md](BACKLOG.md) — Roadmap

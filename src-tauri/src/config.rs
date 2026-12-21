@@ -7,9 +7,10 @@ pub const HOOK_HOST: &str = "127.0.0.1";
 pub const DEFAULT_PORT: u16 = 47821;
 pub const DEFAULT_DEBOUNCE_MS: u64 = 600;
 pub const STALE_SESSION_SECS: u64 = 600;
-pub const DEFAULT_SCALE_PERCENT: u8 = 20;
+pub const DEFAULT_SCALE_PERCENT: u8 = 22;
+pub const DEFAULT_HOTKEY: &str = "Alt+Shift+V";
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash)]
 #[serde(rename_all = "kebab-case")]
 pub enum Platform {
     Instagram,
@@ -19,7 +20,97 @@ pub enum Platform {
     LegacyOther,
 }
 
+impl Platform {
+    pub fn all_default() -> [Platform; 3] {
+        [Platform::Instagram, Platform::Tiktok, Platform::Youtube]
+    }
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Platform::Instagram | Platform::LegacyOther => "instagram",
+            Platform::Tiktok => "tiktok",
+            Platform::Youtube => "youtube",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Platform::Instagram | Platform::LegacyOther => "Reels",
+            Platform::Tiktok => "TikTok",
+            Platform::Youtube => "Shorts",
+        }
+    }
+
+    pub fn feed_url(self) -> &'static str {
+        match self {
+            Platform::Instagram | Platform::LegacyOther => "https://www.instagram.com/reels/",
+            Platform::Tiktok => "https://www.tiktok.com/foryou",
+            Platform::Youtube => "https://www.youtube.com/shorts",
+        }
+    }
+
+    pub fn login_url(self) -> &'static str {
+        match self {
+            Platform::Instagram | Platform::LegacyOther => {
+                "https://www.instagram.com/accounts/login/"
+            }
+            Platform::Tiktok => "https://www.tiktok.com/login",
+            Platform::Youtube => {
+                "https://accounts.google.com/ServiceLogin?service=youtube&continue=https://www.youtube.com/shorts"
+            }
+        }
+    }
+
+    pub fn cookie_probe_url(self) -> &'static str {
+        match self {
+            Platform::Instagram | Platform::LegacyOther => "https://www.instagram.com/",
+            Platform::Tiktok => "https://www.tiktok.com/",
+            Platform::Youtube => "https://www.youtube.com/",
+        }
+    }
+
+    pub fn from_id(s: &str) -> Option<Platform> {
+        match s {
+            "instagram" | "ig" | "reels" => Some(Platform::Instagram),
+            "tiktok" | "tt" => Some(Platform::Tiktok),
+            "youtube" | "yt" | "shorts" => Some(Platform::Youtube),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum AppMode {
+    Free,
+    AiCoding,
+}
+
+impl Default for AppMode {
+    fn default() -> Self {
+        AppMode::Free
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct PlatformEntry {
+    pub id: Platform,
+    pub connected: bool,
+    pub visible: bool,
+}
+
+impl Default for PlatformEntry {
+    fn default() -> Self {
+        Self {
+            id: Platform::Instagram,
+            connected: false,
+            visible: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
 pub enum Corner {
     BottomRight,
@@ -28,10 +119,26 @@ pub enum Corner {
     TopLeft,
 }
 
+fn default_platforms() -> Vec<PlatformEntry> {
+    Platform::all_default()
+        .into_iter()
+        .map(|id| PlatformEntry {
+            id,
+            connected: false,
+            visible: true,
+        })
+        .collect()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppConfig {
+    pub schema_version: u8,
+    pub onboarded: bool,
+    pub mode: AppMode,
     pub platform: Platform,
+    pub platforms: Vec<PlatformEntry>,
+    pub hotkey: String,
     pub port: u16,
     pub debounce_ms: u64,
     pub stale_timeout_secs: u64,
@@ -43,7 +150,6 @@ pub struct AppConfig {
     pub playback_rate: f32,
     pub always_on_top: bool,
     pub always_open: bool,
-    pub standalone_mode: bool,
     pub pin_to_harness: bool,
     pub frameless: bool,
     pub enabled: bool,
@@ -55,7 +161,12 @@ pub struct AppConfig {
 impl Default for AppConfig {
     fn default() -> Self {
         Self {
+            schema_version: 2,
+            onboarded: false,
+            mode: AppMode::Free,
             platform: Platform::Instagram,
+            platforms: default_platforms(),
+            hotkey: DEFAULT_HOTKEY.to_string(),
             port: DEFAULT_PORT,
             debounce_ms: DEFAULT_DEBOUNCE_MS,
             stale_timeout_secs: STALE_SESSION_SECS,
@@ -66,8 +177,7 @@ impl Default for AppConfig {
             volume: 0.7,
             playback_rate: 1.0,
             always_on_top: true,
-            always_open: true,
-            standalone_mode: false,
+            always_open: false,
             pin_to_harness: true,
             frameless: true,
             enabled: true,
@@ -80,9 +190,56 @@ impl Default for AppConfig {
 
 impl AppConfig {
     pub fn sanitized(mut self) -> Self {
+        self.schema_version = 2;
+
+        // Deduplicate & strip LegacyOther from platforms, then append any missing defaults
+        let mut clean_platforms: Vec<PlatformEntry> = Vec::with_capacity(3);
+        for entry in self.platforms.into_iter() {
+            if entry.id == Platform::LegacyOther {
+                continue;
+            }
+            if clean_platforms.iter().any(|p| p.id == entry.id) {
+                continue;
+            }
+            clean_platforms.push(entry);
+        }
+        for id in Platform::all_default() {
+            if !clean_platforms.iter().any(|p| p.id == id) {
+                clean_platforms.push(PlatformEntry {
+                    id,
+                    connected: false,
+                    visible: true,
+                });
+            }
+        }
+
+        // If at least one platform is connected, ensure at least one connected platform stays visible
+        let any_connected = clean_platforms.iter().any(|p| p.connected);
+        if any_connected && !clean_platforms.iter().any(|p| p.connected && p.visible) {
+            if let Some(first_conn) = clean_platforms.iter_mut().find(|p| p.connected) {
+                first_conn.visible = true;
+            }
+        }
+
+        self.platforms = clean_platforms;
+
+        // Keep active platform aligned with an available connected+visible entry when possible
         if self.platform == Platform::LegacyOther {
             self.platform = Platform::Instagram;
         }
+        if any_connected {
+            let active_ok = self
+                .platforms
+                .iter()
+                .any(|p| p.id == self.platform && p.connected && p.visible);
+            if !active_ok {
+                if let Some(first) = self.platforms.iter().find(|p| p.connected && p.visible) {
+                    self.platform = first.id;
+                }
+            }
+        }
+
+        self.hotkey = self.hotkey.trim().to_string();
         if self.port < 1024 {
             self.port = DEFAULT_PORT;
         }
@@ -106,14 +263,32 @@ impl AppConfig {
         self
     }
 
-    pub fn target_url(&self) -> String {
-        match self.platform {
-            Platform::Instagram | Platform::LegacyOther => {
-                "https://www.instagram.com/reels/".to_string()
-            }
-            Platform::Tiktok => "https://www.tiktok.com/foryou".to_string(),
-            Platform::Youtube => "https://www.youtube.com/shorts".to_string(),
+    pub fn is_ai_mode(&self) -> bool {
+        self.mode == AppMode::AiCoding
+    }
+
+    /// Platforms shown in the top switcher pill (connected AND visible, in user order).
+    /// Falls back to visible platforms if none are marked connected yet.
+    pub fn switcher_platforms(&self) -> Vec<Platform> {
+        let connected_visible: Vec<Platform> = self
+            .platforms
+            .iter()
+            .filter(|p| p.connected && p.visible)
+            .map(|p| p.id)
+            .collect();
+        if !connected_visible.is_empty() {
+            return connected_visible;
         }
+        let visible: Vec<Platform> = self
+            .platforms
+            .iter()
+            .filter(|p| p.visible)
+            .map(|p| p.id)
+            .collect();
+        if !visible.is_empty() {
+            return visible;
+        }
+        vec![self.platform]
     }
 
     pub fn accent_hex(&self) -> &'static str {
@@ -147,12 +322,52 @@ pub fn webview_profile_dir(app: &AppHandle) -> PathBuf {
 
 pub fn load_config(app: &AppHandle) -> AppConfig {
     let path = config_path(app);
-    match fs::read_to_string(&path) {
-        Ok(raw) => serde_json::from_str::<AppConfig>(&raw)
-            .unwrap_or_default()
-            .sanitized(),
-        Err(_) => AppConfig::default(),
+    if !path.exists() {
+        // Fresh install: onboarded = false, Free mode default
+        return AppConfig::default().sanitized();
     }
+
+    let raw = match fs::read_to_string(&path) {
+        Ok(r) => r,
+        Err(_) => return AppConfig::default().sanitized(),
+    };
+
+    let val: serde_json::Value = match serde_json::from_str(&raw) {
+        Ok(v) => v,
+        Err(_) => {
+            // Preserve corrupt config before falling back
+            let backup = path.with_extension("json.bad");
+            let _ = fs::rename(&path, backup);
+            return AppConfig::default().sanitized();
+        }
+    };
+
+    let is_v1 = val
+        .get("schema_version")
+        .and_then(|v| v.as_u64())
+        .unwrap_or(1)
+        < 2;
+
+    let mut cfg: AppConfig = match serde_json::from_value(val) {
+        Ok(c) => c,
+        Err(_) => {
+            let backup = path.with_extension("json.bad");
+            let _ = fs::rename(&path, backup);
+            return AppConfig::default().sanitized();
+        }
+    };
+
+    if is_v1 {
+        // Migrate v0.1 -> v0.2: Free standalone mode is now default; preserve user preferences
+        // and show onboarding on first v0.2 launch so user can pick/connect platforms cleanly.
+        cfg.schema_version = 2;
+        cfg.mode = AppMode::Free;
+        cfg.onboarded = false;
+        cfg.hotkey = DEFAULT_HOTKEY.to_string();
+        cfg.platforms = default_platforms();
+    }
+
+    cfg.sanitized()
 }
 
 pub fn save_config(app: &AppHandle, cfg: &AppConfig) -> Result<(), String> {
@@ -161,5 +376,10 @@ pub fn save_config(app: &AppHandle, cfg: &AppConfig) -> Result<(), String> {
         fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
     let body = serde_json::to_string_pretty(cfg).map_err(|e| e.to_string())?;
-    fs::write(&path, body).map_err(|e| e.to_string())
+    let tmp = path.with_extension("json.tmp");
+    fs::write(&tmp, body).map_err(|e| e.to_string())?;
+    fs::rename(&tmp, &path).map_err(|e| {
+        let _ = fs::remove_file(&tmp);
+        e.to_string()
+    })
 }

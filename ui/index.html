@@ -8,55 +8,254 @@
   </head>
   <body>
     <div class="app">
-      <header class="header">
-        <div class="brand">
-          <img class="brand-logo" src="logo.png" alt="VibeScroll" />
-          <span class="live-dot" id="liveDot" data-phase="idle"></span>
-          <span class="brand-name">VibeScroll</span>
-          <span class="phase-tag" id="phaseText">Hazır</span>
+      <!-- FIRST-RUN ONBOARDING VIEW -->
+      <section class="onboarding-view hidden" id="onboardingView">
+        <div class="onb-head">
+          <img class="onb-logo" src="logo.png" alt="VibeScroll" />
+          <div class="onb-titles">
+            <h1 class="onb-title" data-i18n="onbTitle">VibeScroll'a Hoş Geldin</h1>
+            <p class="onb-sub" data-i18n="onbSub">
+              İzlemek istediğin platformlara giriş yap. Yalnızca bağladığın platformlar üst çubukta görünür.
+            </p>
+          </div>
+          <select id="onbLangSelect" class="onb-lang" aria-label="Language">
+            <option value="tr">TR</option>
+            <option value="en">EN</option>
+            <option value="de">DE</option>
+            <option value="ja">JA</option>
+          </select>
         </div>
-        <button class="power-switch" id="powerSwitch" type="button" aria-pressed="true">
-          <span class="switch-track"><span class="switch-thumb"></span></span>
-          <span class="switch-label" id="powerLabel">Oto açık</span>
-        </button>
-      </header>
 
-      <nav class="tabs" role="tablist">
-        <button class="tab active" data-tab="deck" data-i18n="tabDeck" role="tab" aria-selected="true">Kontrol</button>
-        <button class="tab" data-tab="tuning" data-i18n="tabTuning" role="tab" aria-selected="false">Ayarlar</button>
-        <button class="tab" data-tab="hooks" data-i18n="tabHooks" role="tab" aria-selected="false">Harness</button>
-        <span class="port-chip" id="portChip">127.0.0.1:47821</span>
-      </nav>
+        <div class="onb-cards" id="onbPlatformCards"></div>
 
-      <!-- TAB 1: DECK -->
-      <section class="panel active" id="tab-deck" role="tabpanel">
-        <div class="stage">
-          <div class="monitor-wrap">
-            <div class="monitor" id="monitorPreview">
-              <button class="corner-hit" data-corner="top-left" aria-label="Top left"></button>
-              <button class="corner-hit" data-corner="top-right" aria-label="Top right"></button>
-              <button class="corner-hit" data-corner="bottom-left" aria-label="Bottom left"></button>
-              <button class="corner-hit" data-corner="bottom-right" aria-label="Bottom right"></button>
-              <div class="monitor-taskbar"></div>
-              <div class="overlay-ghost" id="overlayGhost">
-                <span class="ghost-play">▶</span>
+        <p class="onb-tip" data-i18n="onbTip">
+          İpucu: İzlerken üst sekmede başka bir platformun üzerine gelip + simgesine basarak 2 veya 3 platformu aynı anda yan yana izleyebilirsin.
+        </p>
+
+        <div class="onb-foot">
+          <button class="btn-primary btn-lg" id="btnStartWatching" type="button">
+            <span class="btn-icon">▶</span>
+            <span data-i18n="btnStartWatching">İzlemeye Başla</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- MAIN SETTINGS VIEW -->
+      <div class="main-view" id="mainView">
+        <header class="header">
+          <div class="brand">
+            <img class="brand-logo" src="logo.png" alt="VibeScroll" />
+            <span class="live-dot" id="liveDot" data-phase="idle"></span>
+            <span class="brand-name">VibeScroll</span>
+            <span class="phase-tag" id="phaseText">Hazır</span>
+          </div>
+          <div class="header-actions">
+            <button class="btn-mini-accent" id="btnQuickShow" type="button" data-i18n="openPlayer">Oynatıcıyı Aç</button>
+          </div>
+        </header>
+
+        <nav class="tabs" role="tablist">
+          <button class="tab active" data-tab="player" data-i18n="tabPlayer" role="tab" aria-selected="true">İzleme</button>
+          <button class="tab" data-tab="appearance" data-i18n="tabAppearance" role="tab" aria-selected="false">Görünüm</button>
+          <button class="tab" data-tab="aimode" data-i18n="tabAiMode" role="tab" aria-selected="false">AI Modu</button>
+          <span class="mode-badge" id="modeBadge">Serbest</span>
+        </nav>
+
+        <!-- TAB 1: PLAYER & PLATFORMS -->
+        <section class="panel active" id="tab-player" role="tabpanel">
+          <div class="stage">
+            <div class="monitor-wrap">
+              <div class="monitor" id="monitorPreview">
+                <button class="corner-hit" data-corner="top-left" aria-label="Top left"></button>
+                <button class="corner-hit" data-corner="top-right" aria-label="Top right"></button>
+                <button class="corner-hit" data-corner="bottom-left" aria-label="Bottom left"></button>
+                <button class="corner-hit" data-corner="bottom-right" aria-label="Bottom right"></button>
+                <div class="monitor-taskbar"></div>
+                <div class="overlay-ghost" id="overlayGhost">
+                  <span class="ghost-play">▶</span>
+                </div>
+              </div>
+              <div class="monitor-caption">
+                <span id="cornerLabel">Sağ alt</span>
+                <span class="num" id="scaleLabel">22%</span>
               </div>
             </div>
-            <div class="monitor-caption">
-              <span id="cornerLabel">Sağ alt</span>
-              <span class="num" id="scaleLabel">20%</span>
+
+            <div class="deck-actions">
+              <button class="btn-primary" id="btnOpenOverlay" type="button">
+                <span class="btn-icon">▶</span>
+                <span id="btnOpenLabel">İzlemeye Aç</span>
+              </button>
+              <button class="btn-ghost" id="btnHideOverlay" data-i18n="btnHide" type="button">Gizle</button>
+              <div class="slider-field compact">
+                <div class="slider-top">
+                  <label for="scaleSlider" data-i18n="overlaySize">Sabit Boyut</label>
+                  <span class="num" id="scaleVal">22%</span>
+                </div>
+                <input id="scaleSlider" type="range" min="14" max="35" step="1" value="22" />
+              </div>
             </div>
           </div>
 
-          <div class="deck-actions">
-            <button class="btn-primary" id="btnOpenOverlay" type="button">
-              <span class="btn-icon">▶</span>
-              <span id="btnOpenLabel">Overlay'i aç</span>
-            </button>
-            <div class="btn-pair">
-              <button class="btn-ghost" id="btnHideOverlay" data-i18n="btnHide" type="button">Gizle</button>
-              <button class="btn-ghost" id="btnNextVideo" data-i18n="btnNext" type="button">Sonraki</button>
+          <div class="divider"></div>
+
+          <!-- PLATFORM MANAGER (ORDER, CONNECT, VISIBILITY) -->
+          <div class="block">
+            <div class="block-head">
+              <span class="label" data-i18n="platformsTitle">Platformlar &amp; Sıralama</span>
+              <span class="hint-inline" data-i18n="platformsHint">Üst çubuk sırası · hover ile + çoklu izle</span>
             </div>
+            <div class="platform-list" id="platformList"></div>
+          </div>
+
+          <div class="divider"></div>
+
+          <!-- GLOBAL HOTKEY (BOSS KEY) -->
+          <div class="hotkey-row">
+            <div>
+              <div class="row-title" data-i18n="hotkeyTitle">Gizle / Göster Kısayolu</div>
+              <div class="row-sub" data-i18n="hotkeySub">Oyun veya başka uygulamadayken anında gizler / geri getirir</div>
+            </div>
+            <div class="hotkey-controls">
+              <button class="hotkey-box" id="hotkeyRecorder" type="button">Alt+Shift+V</button>
+              <button class="btn-mini" id="btnClearHotkey" data-i18n="btnClear" type="button">Temizle</button>
+            </div>
+          </div>
+
+          <div class="divider"></div>
+
+          <div class="slider-field">
+            <div class="slider-top">
+              <label for="volumeSlider" data-i18n="defaultVolume">Ses düzeyi</label>
+              <span class="num" id="volumeVal">70%</span>
+            </div>
+            <input id="volumeSlider" type="range" min="0" max="100" step="1" value="70" />
+          </div>
+
+          <div class="toggle-list">
+            <label class="toggle-row">
+              <div>
+                <div class="row-title" data-i18n="optAlwaysOnTop">Her zaman üstte (oyun &amp; uygulama üstü)</div>
+                <div class="row-sub" data-i18n="optAlwaysOnTopSub">Borderless oyunların ve pencerelerin önünde kalır</div>
+              </div>
+              <input type="checkbox" class="ios-check" id="alwaysOnTop" />
+            </label>
+
+            <label class="toggle-row">
+              <div>
+                <div class="row-title" data-i18n="optAutoScroll">Otomatik kaydır</div>
+                <div class="row-sub" data-i18n="optAutoScrollSub">Video bitince sıradakine kendiliğinden geç</div>
+              </div>
+              <input type="checkbox" class="ios-check" id="autoScroll" />
+            </label>
+
+            <label class="toggle-row">
+              <div>
+                <div class="row-title" data-i18n="optUnmute">Açılınca sesi aç</div>
+                <div class="row-sub" data-i18n="optUnmuteSub">Gizlenince tüm akışları anında susturur ve durdurur</div>
+              </div>
+              <input type="checkbox" class="ios-check" id="unmuteOnShow" />
+            </label>
+
+            <label class="toggle-row">
+              <div>
+                <div class="row-title" data-i18n="optFrameless">Çerçevesiz pencere</div>
+                <div class="row-sub" data-i18n="optFramelessSub">Sabit boyutlu, başlık çubuksuz temiz görünüm</div>
+              </div>
+              <input type="checkbox" class="ios-check" id="frameless" />
+            </label>
+          </div>
+        </section>
+
+        <!-- TAB 2: APPEARANCE -->
+        <section class="panel" id="tab-appearance" role="tabpanel">
+          <div class="appearance-grid">
+            <div class="field-compact">
+              <label for="langSelect" class="mini-label" data-i18n="language">Dil</label>
+              <select id="langSelect">
+                <option value="tr">Türkçe</option>
+                <option value="en">English</option>
+                <option value="de">Deutsch</option>
+                <option value="ja">日本語</option>
+              </select>
+            </div>
+            <div class="field-compact">
+              <span class="mini-label" data-i18n="surfaceTheme">Yüzey</span>
+              <div class="surface-pills" id="surfaceGroup">
+                <button class="surf-pill" data-surface="obsidian" data-i18n="surfDark" type="button">Koyu</button>
+                <button class="surf-pill" data-surface="midnight" data-i18n="surfMidnight" type="button">Gece</button>
+                <button class="surf-pill" data-surface="paper" data-i18n="surfLight" type="button">Açık</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="accent-row">
+            <span class="mini-label" data-i18n="accentColor">Tema rengi</span>
+            <div class="swatches" id="accentGroup">
+              <button class="swatch" data-accent="sakura" style="--sw:#f472b6" title="Sakura" type="button"></button>
+              <button class="swatch" data-accent="crimson" style="--sw:#ff3b5c" title="Crimson" type="button"></button>
+              <button class="swatch" data-accent="violet" style="--sw:#a855f7" title="Violet" type="button"></button>
+              <button class="swatch" data-accent="cyan" style="--sw:#06b6d4" title="Cyan" type="button"></button>
+              <button class="swatch" data-accent="emerald" style="--sw:#22c55e" title="Emerald" type="button"></button>
+              <button class="swatch" data-accent="amber" style="--sw:#f59e0b" title="Amber" type="button"></button>
+            </div>
+          </div>
+
+          <div class="divider"></div>
+
+          <div class="info-box">
+            <div class="row-title" data-i18n="multiTipTitle">Çoklu Ekran &amp; Ses</div>
+            <div class="row-sub" data-i18n="multiTipBody">
+              Üstteki platform sekmesinin üzerine gelip + simgesine basarak aynı anda 2 veya 3 platform izleyebilirsin. Her ekran bağımsız akar ve kendi hoparlöründen sesini ayrı ayrı açıp kapatabilirsin.
+            </div>
+          </div>
+
+          <button class="btn-ghost" id="btnReopenOnboarding" data-i18n="reopenOnboarding" type="button">
+            Hesap Bağlama Sihirbazını Aç
+          </button>
+        </section>
+
+        <!-- TAB 3: OPTIONAL AI CODING MODE -->
+        <section class="panel" id="tab-aimode" role="tabpanel">
+          <div class="ai-hero-card">
+            <label class="toggle-row">
+              <div>
+                <div class="row-title" data-i18n="optAiMode">AI Coding Harness Modu (Opsiyonel)</div>
+                <div class="row-sub" data-i18n="optAiModeSub">
+                  Açarsan VibeScroll yalnız Claude Code / OpenCode / Codex düşünürken otomatik açılır, cevap bitince kapanır.
+                </div>
+              </div>
+              <input type="checkbox" class="ios-check" id="aiModeToggle" />
+            </label>
+          </div>
+
+          <div class="ai-controls" id="aiControlsWrap">
+            <div class="toggle-list">
+              <label class="toggle-row">
+                <div>
+                  <div class="row-title" data-i18n="optAlwaysOpen">Her zaman açık tut (kilit açık)</div>
+                  <div class="row-sub" data-i18n="optAlwaysOpenSub">Kapatınca kilitlenir: yalnız AI çalışırken açılır</div>
+                </div>
+                <input type="checkbox" class="ios-check" id="alwaysOpen" />
+              </label>
+
+              <label class="toggle-row">
+                <div>
+                  <div class="row-title" data-i18n="optPinHarness">Harness penceresine sabitle</div>
+                  <div class="row-sub" data-i18n="optPinHarnessSub">Başka uygulamaya geçince otomatik gizlenir</div>
+                </div>
+                <input type="checkbox" class="ios-check" id="pinToHarness" />
+              </label>
+            </div>
+
+            <div class="slider-field">
+              <div class="slider-top">
+                <label for="debounceSlider" data-i18n="waitBefore">Açılma gecikmesi</label>
+                <span class="num" id="debounceVal">0.6s</span>
+              </div>
+              <input id="debounceSlider" type="range" min="0" max="5000" step="100" value="600" />
+            </div>
+
             <div class="sim-row">
               <span class="sim-title" data-i18n="testSignal">Test sinyali</span>
               <div class="sim-btns">
@@ -64,185 +263,39 @@
                 <button class="btn-mini" id="btnSimIdle" type="button">/idle</button>
               </div>
             </div>
-          </div>
-        </div>
 
-        <div class="divider"></div>
+            <div class="divider"></div>
 
-        <div class="block">
-          <div class="block-head">
-            <span class="label" data-i18n="sourceFeed">Platform</span>
-            <span class="hint-inline" data-i18n="loginHint">Bir kez giriş yap, oturum kalıcı kalır</span>
-          </div>
-          <div class="segmented cols-3" id="platformGroup">
-            <button class="seg" data-platform="instagram" type="button">Reels</button>
-            <button class="seg" data-platform="tiktok" type="button">TikTok</button>
-            <button class="seg" data-platform="youtube" type="button">Shorts</button>
-          </div>
-        </div>
-
-        <div class="divider"></div>
-
-        <div class="sliders-grid">
-          <div class="slider-field">
-            <div class="slider-top">
-              <label for="scaleSlider" data-i18n="overlaySize">Boyut</label>
-              <span class="num" id="scaleVal">20%</span>
+            <div class="telemetry">
+              <div class="tel-item">
+                <span class="tel-key" data-i18n="pinnedTo">Sabitli pencere</span>
+                <span class="tel-val mono" id="pinnedVal">—</span>
+              </div>
+              <div class="tel-item">
+                <span class="tel-key" data-i18n="activeSessions">Aktif oturum</span>
+                <span class="tel-val mono" id="sessionsVal">none</span>
+              </div>
+              <div class="tel-item">
+                <span class="tel-key" data-i18n="lastEvent">Son olay</span>
+                <span class="tel-val mono" id="lastEventVal">ready</span>
+              </div>
             </div>
-            <input id="scaleSlider" type="range" min="14" max="35" step="1" value="20" />
-          </div>
 
-          <div class="slider-field">
-            <div class="slider-top">
-              <label for="debounceSlider" data-i18n="waitBefore">Açılma gecikmesi</label>
-              <span class="num" id="debounceVal">0.6s</span>
-            </div>
-            <input id="debounceSlider" type="range" min="0" max="5000" step="100" value="600" />
-          </div>
-        </div>
-      </section>
-
-      <!-- TAB 2: TUNING -->
-      <section class="panel" id="tab-tuning" role="tabpanel">
-        <div class="appearance-grid">
-          <div class="field-compact">
-            <label for="langSelect" class="mini-label" data-i18n="language">Dil</label>
-            <select id="langSelect">
-              <option value="tr">Türkçe</option>
-              <option value="en">English</option>
-              <option value="de">Deutsch</option>
-              <option value="ja">日本語</option>
-            </select>
-          </div>
-          <div class="field-compact">
-            <span class="mini-label" data-i18n="surfaceTheme">Yüzey</span>
-            <div class="surface-pills" id="surfaceGroup">
-              <button class="surf-pill" data-surface="obsidian" data-i18n="surfDark" type="button">Koyu</button>
-              <button class="surf-pill" data-surface="midnight" data-i18n="surfMidnight" type="button">Gece</button>
-              <button class="surf-pill" data-surface="paper" data-i18n="surfLight" type="button">Açık</button>
+            <div class="code-card">
+              <div class="code-head">
+                <span data-i18n="installHooks">Hook kurulumu</span>
+                <button class="btn-mini" id="btnCopyInstall" data-i18n="copy" type="button">Kopyala</button>
+              </div>
+              <pre id="installSnippet"></pre>
             </div>
           </div>
-        </div>
+        </section>
 
-        <div class="accent-row">
-          <span class="mini-label" data-i18n="accentColor">Tema rengi</span>
-          <div class="swatches" id="accentGroup">
-            <button class="swatch" data-accent="sakura" style="--sw:#f472b6" title="Sakura" type="button"></button>
-            <button class="swatch" data-accent="crimson" style="--sw:#ff3b5c" title="Crimson" type="button"></button>
-            <button class="swatch" data-accent="violet" style="--sw:#a855f7" title="Violet" type="button"></button>
-            <button class="swatch" data-accent="cyan" style="--sw:#06b6d4" title="Cyan" type="button"></button>
-            <button class="swatch" data-accent="emerald" style="--sw:#22c55e" title="Emerald" type="button"></button>
-            <button class="swatch" data-accent="amber" style="--sw:#f59e0b" title="Amber" type="button"></button>
-          </div>
-        </div>
-
-        <div class="divider"></div>
-
-        <div class="slider-field">
-          <div class="slider-top">
-            <label for="volumeSlider" data-i18n="defaultVolume">Ses düzeyi</label>
-            <span class="num" id="volumeVal">70%</span>
-          </div>
-          <input id="volumeSlider" type="range" min="0" max="100" step="1" value="70" />
-        </div>
-
-        <div class="divider"></div>
-
-        <div class="toggle-list">
-          <label class="toggle-row">
-            <div>
-              <div class="row-title" data-i18n="optAutoScroll">Otomatik kaydır</div>
-              <div class="row-sub" data-i18n="optAutoScrollSub">Video bitince sıradakine kendiliğinden geç</div>
-            </div>
-            <input type="checkbox" class="ios-check" id="autoScroll" />
-          </label>
-
-          <label class="toggle-row">
-            <div>
-              <div class="row-title" data-i18n="optUnmute">Açılınca sesi aç</div>
-              <div class="row-sub" data-i18n="optUnmuteSub">Gizlenince sesi ve videoyu anında keser</div>
-            </div>
-            <input type="checkbox" class="ios-check" id="unmuteOnShow" />
-          </label>
-
-          <label class="toggle-row">
-            <div>
-              <div class="row-title" data-i18n="optStandalone">Bağımsız Shorts modu</div>
-              <div class="row-sub" data-i18n="optStandaloneSub">Harness olmadan kendi başına açılıp kapanan mini oynatıcı</div>
-            </div>
-            <input type="checkbox" class="ios-check" id="standaloneMode" />
-          </label>
-
-          <label class="toggle-row" id="alwaysOpenRow">
-            <div>
-              <div class="row-title" data-i18n="optAlwaysOpen">Her zaman açık tut (kilit açık)</div>
-              <div class="row-sub" data-i18n="optAlwaysOpenSub">Kapatınca kilitlenir: yalnız AI çalışırken açılır</div>
-            </div>
-            <input type="checkbox" class="ios-check" id="alwaysOpen" />
-          </label>
-
-          <label class="toggle-row" id="pinHarnessRow">
-            <div>
-              <div class="row-title" data-i18n="optPinHarness">Harness penceresine sabitle</div>
-              <div class="row-sub" data-i18n="optPinHarnessSub">Başka uygulamaya geçince otomatik gizlenir</div>
-            </div>
-            <input type="checkbox" class="ios-check" id="pinToHarness" />
-          </label>
-
-          <label class="toggle-row">
-            <div>
-              <div class="row-title" data-i18n="optFrameless">Çerçevesiz pencere</div>
-              <div class="row-sub" data-i18n="optFramelessSub">Windows başlık çubuğunu gizler</div>
-            </div>
-            <input type="checkbox" class="ios-check" id="frameless" />
-          </label>
-        </div>
-
-        <div class="divider"></div>
-
-        <div class="telemetry">
-          <div class="tel-item">
-            <span class="tel-key" data-i18n="pinnedTo">Sabitli pencere</span>
-            <span class="tel-val mono" id="pinnedVal">—</span>
-          </div>
-          <div class="tel-item">
-            <span class="tel-key" data-i18n="activeSessions">Aktif oturum</span>
-            <span class="tel-val mono" id="sessionsVal">none</span>
-          </div>
-          <div class="tel-item">
-            <span class="tel-key" data-i18n="lastEvent">Son olay</span>
-            <span class="tel-val mono" id="lastEventVal">ready</span>
-          </div>
-        </div>
-      </section>
-
-      <!-- TAB 3: HOOKS -->
-      <section class="panel" id="tab-hooks" role="tabpanel">
-        <p class="hooks-intro" data-i18n="hooksIntro">
-          Harness hook'unu bir kez bağla: prompt gönderdiğinde VibeScroll kendiliğinden uyanır, cevap bitince kaybolur.
-        </p>
-
-        <div class="code-card">
-          <div class="code-head">
-            <span data-i18n="installHooks">Hook kurulumu</span>
-            <button class="btn-mini" id="btnCopyInstall" data-i18n="copy" type="button">Kopyala</button>
-          </div>
-          <pre id="installSnippet"></pre>
-        </div>
-
-        <div class="code-card">
-          <div class="code-head">
-            <span data-i18n="manualHttp">Manuel HTTP testi</span>
-            <button class="btn-mini" id="btnCopyCurl" data-i18n="copy" type="button">Kopyala</button>
-          </div>
-          <pre id="curlSnippet"></pre>
-        </div>
-      </section>
-
-      <footer class="footer">
-        <span class="footer-status" id="footerMsg">Hazır</span>
-        <span class="footer-sessions mono" id="footerSessions">0</span>
-      </footer>
+        <footer class="footer">
+          <span class="footer-status" id="footerMsg">Hazır</span>
+          <span class="footer-sessions mono" id="footerMeta">127.0.0.1:47821</span>
+        </footer>
+      </div>
     </div>
 
     <script src="app.js"></script>

@@ -1,8 +1,11 @@
-use crate::config::HOOK_HOST;
+use crate::config::{AppMode, HOOK_HOST};
 use crate::overlay::next_video_async;
 use crate::state::SharedState;
 use std::collections::HashMap;
+use std::io::Write;
+use std::net::TcpStream;
 use std::thread;
+use std::time::Duration;
 use tauri::AppHandle;
 use tiny_http::{Header, Method, Request, Response, Server};
 
@@ -44,13 +47,16 @@ fn is_request_allowed(request: &Request, port: u16) -> bool {
         let name = header.field.as_str().as_str().to_ascii_lowercase();
         let val = header.value.as_str().trim();
         if name == "origin" {
-            // Browser fetch/XHR/img requests from web pages carry an Origin header; local hooks never do.
             return false;
         }
         if name == "host" {
             saw_host = true;
             let lower = val.to_ascii_lowercase();
-            if lower != expected_ip && lower != expected_local && lower != HOOK_HOST && lower != "localhost" {
+            if lower != expected_ip
+                && lower != expected_local
+                && lower != HOOK_HOST
+                && lower != "localhost"
+            {
                 return false;
             }
         }
@@ -58,7 +64,34 @@ fn is_request_allowed(request: &Request, port: u16) -> bool {
     saw_host
 }
 
-pub fn spawn_hook_server(app: AppHandle, state: SharedState, port: u16) {
+/// When a duplicate process launches, forward wake/settings intent to the running instance.
+fn notify_running_instance(port: u16, open_settings: bool, initial_busy: Option<&str>) {
+    let addr = format!("{HOOK_HOST}:{port}");
+    if let Ok(mut stream) = TcpStream::connect_timeout(
+        &addr.parse().unwrap(),
+        Duration::from_millis(250),
+    ) {
+        let path = if open_settings {
+            "/settings".to_string()
+        } else if let Some(sid) = initial_busy {
+            format!("/busy?session={sid}")
+        } else {
+            "/show?focus=1".to_string()
+        };
+        let req = format!(
+            "POST {path} HTTP/1.1\r\nHost: {addr}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        );
+        let _ = stream.write_all(req.as_bytes());
+    }
+}
+
+pub fn spawn_hook_server(
+    app: AppHandle,
+    state: SharedState,
+    port: u16,
+    open_settings_arg: bool,
+    initial_busy_arg: Option<String>,
+) {
     thread::spawn(move || {
         let addr = format!("{HOOK_HOST}:{port}");
         let server = match Server::http(&addr) {
@@ -67,8 +100,10 @@ pub fn spawn_hook_server(app: AppHandle, state: SharedState, port: u16) {
                 s
             }
             Err(err) => {
-                // Single-instance guard: another VibeScroll already owns the loopback port.
-                eprintln!("[vibescroll] port {addr} already in use ({err}); exiting duplicate instance");
+                eprintln!(
+                    "[vibescroll] port {addr} already in use ({err}); forwarding to running instance"
+                );
+                notify_running_instance(port, open_settings_arg, initial_busy_arg.as_deref());
                 app.exit(0);
                 return;
             }
@@ -76,7 +111,8 @@ pub fn spawn_hook_server(app: AppHandle, state: SharedState, port: u16) {
 
         for request in server.incoming_requests() {
             if !is_request_allowed(&request, port) {
-                let _ = request.respond(json_response(403, r#"{"error":"forbidden"}"#.to_string()));
+                let _ =
+                    request.respond(json_response(403, r#"{"error":"forbidden"}"#.to_string()));
                 continue;
             }
 
@@ -98,16 +134,35 @@ pub fn spawn_hook_server(app: AppHandle, state: SharedState, port: u16) {
                 continue;
             }
 
+            let is_free = state.get_config().mode == AppMode::Free;
+
             let (code, body) = match path {
                 "/busy" | "/working" => {
-                    let snap = state.mark_busy(&app, session);
-                    (200, serde_json::to_string(&snap).unwrap_or_default())
+                    if is_free {
+                        (
+                            200,
+                            r#"{"ignored":true,"mode":"free"}"#.to_string(),
+                        )
+                    } else {
+                        let snap = state.mark_busy(&app, session);
+                        (200, serde_json::to_string(&snap).unwrap_or_default())
+                    }
                 }
                 "/idle" => {
-                    let clear_all = session == "*"
-                        || params.get("all").map(|v| v == "1" || v == "true").unwrap_or(false);
-                    let snap = state.mark_idle(&app, Some(session), clear_all);
-                    (200, serde_json::to_string(&snap).unwrap_or_default())
+                    if is_free {
+                        (
+                            200,
+                            r#"{"ignored":true,"mode":"free"}"#.to_string(),
+                        )
+                    } else {
+                        let clear_all = session == "*"
+                            || params
+                                .get("all")
+                                .map(|v| v == "1" || v == "true")
+                                .unwrap_or(false);
+                        let snap = state.mark_idle(&app, Some(session), clear_all);
+                        (200, serde_json::to_string(&snap).unwrap_or_default())
+                    }
                 }
                 "/show" => {
                     let focus = params
@@ -122,7 +177,7 @@ pub fn spawn_hook_server(app: AppHandle, state: SharedState, port: u16) {
                     (200, serde_json::to_string(&snap).unwrap_or_default())
                 }
                 "/toggle" => {
-                    let snap = state.toggle_overlay(&app);
+                    let snap = state.toggle_boss_hide(&app);
                     (200, serde_json::to_string(&snap).unwrap_or_default())
                 }
                 "/next" => {
