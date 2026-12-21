@@ -1,0 +1,362 @@
+//! Lightweight Win32 foreground-window, process-name harness detection,
+//! Alt+Tab switcher filtering, and owner-window helpers.
+
+#[derive(Debug, Clone, Copy)]
+pub struct WindowRect {
+    pub left: i32,
+    pub top: i32,
+    pub right: i32,
+    pub bottom: i32,
+}
+
+impl WindowRect {
+    pub fn width(&self) -> i32 {
+        (self.right - self.left).max(0)
+    }
+    pub fn height(&self) -> i32 {
+        (self.bottom - self.top).max(0)
+    }
+}
+
+#[cfg(target_os = "windows")]
+mod imp {
+    use super::WindowRect;
+
+    const GWL_EXSTYLE: i32 = -20;
+    const WS_EX_TOOLWINDOW: isize = 0x0000_0080;
+    const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
+
+    #[repr(C)]
+    struct Rect {
+        left: i32,
+        top: i32,
+        right: i32,
+        bottom: i32,
+    }
+
+    type EnumWindowsProc = unsafe extern "system" fn(isize, isize) -> i32;
+
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetForegroundWindow() -> isize;
+        fn GetWindowThreadProcessId(hwnd: isize, lpdw_process_id: *mut u32) -> u32;
+        fn GetWindowRect(hwnd: isize, lp_rect: *mut Rect) -> i32;
+        fn GetWindowTextW(hwnd: isize, lp_string: *mut u16, n_max_count: i32) -> i32;
+        fn GetClassNameW(hwnd: isize, lp_class_name: *mut u16, n_max_count: i32) -> i32;
+        fn GetWindowLongPtrW(hwnd: isize, n_index: i32) -> isize;
+        fn EnumWindows(lp_enum_func: EnumWindowsProc, l_param: isize) -> i32;
+        fn IsWindow(hwnd: isize) -> i32;
+        fn IsIconic(hwnd: isize) -> i32;
+        fn IsWindowVisible(hwnd: isize) -> i32;
+    }
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn OpenProcess(dw_desired_access: u32, b_inherit_handle: i32, dw_process_id: u32) -> isize;
+        fn QueryFullProcessImageNameW(
+            h_process: isize,
+            dw_flags: u32,
+            lp_exe_name: *mut u16,
+            lpdw_size: *mut u32,
+        ) -> i32;
+        fn CloseHandle(h_object: isize) -> i32;
+    }
+
+    pub fn foreground_window() -> Option<isize> {
+        let hwnd = unsafe { GetForegroundWindow() };
+        if hwnd == 0 {
+            None
+        } else {
+            Some(hwnd)
+        }
+    }
+
+    pub fn window_pid(hwnd: isize) -> Option<u32> {
+        if hwnd == 0 {
+            return None;
+        }
+        let mut pid: u32 = 0;
+        unsafe {
+            GetWindowThreadProcessId(hwnd, &mut pid);
+        }
+        if pid == 0 {
+            None
+        } else {
+            Some(pid)
+        }
+    }
+
+    pub fn is_own_window(hwnd: isize) -> bool {
+        window_pid(hwnd) == Some(std::process::id())
+    }
+
+    pub fn is_window_usable(hwnd: isize) -> bool {
+        if hwnd == 0 {
+            return false;
+        }
+        unsafe { IsWindow(hwnd) != 0 && IsWindowVisible(hwnd) != 0 && IsIconic(hwnd) == 0 }
+    }
+
+    pub fn window_title(hwnd: isize) -> String {
+        if hwnd == 0 {
+            return String::new();
+        }
+        let mut buf = [0u16; 256];
+        let len = unsafe { GetWindowTextW(hwnd, buf.as_mut_ptr(), buf.len() as i32) };
+        if len <= 0 {
+            return String::new();
+        }
+        String::from_utf16_lossy(&buf[..len as usize])
+    }
+
+    pub fn window_class_name(hwnd: isize) -> String {
+        if hwnd == 0 {
+            return String::new();
+        }
+        let mut buf = [0u16; 128];
+        let len = unsafe { GetClassNameW(hwnd, buf.as_mut_ptr(), buf.len() as i32) };
+        if len <= 0 {
+            return String::new();
+        }
+        String::from_utf16_lossy(&buf[..len as usize])
+    }
+
+    /// Returns true while the user is holding Alt+Tab, Task View, or taskbar flyouts
+    /// so VibeScroll ignores transient OS shell overlays and only reacts to actual app switches.
+    pub fn is_transient_os_switcher(hwnd: isize) -> bool {
+        if hwnd == 0 {
+            return true;
+        }
+        let cls = window_class_name(hwnd);
+        if matches!(
+            cls.as_str(),
+            "XamlExplorerHostIslandWindow"
+                | "MultitaskingViewFrame"
+                | "TaskSwitcherWnd"
+                | "TaskSwitcherOverlayWnd"
+                | "ForegroundStaging"
+                | "Shell_TrayWnd"
+                | "Shell_SecondaryTrayWnd"
+                | "NotifyIconOverflowWindow"
+                | "TopLevelWindowForOverflowXamlIsland"
+        ) {
+            return true;
+        }
+        let title = window_title(hwnd);
+        if title == "Task Switching" || title == "Görev Değiştirme" {
+            return true;
+        }
+        false
+    }
+
+    pub fn window_process_name(hwnd: isize) -> Option<String> {
+        let pid = window_pid(hwnd)?;
+        let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+        if handle == 0 {
+            return None;
+        }
+        let mut buf = [0u16; 512];
+        let mut size = buf.len() as u32;
+        let ok = unsafe { QueryFullProcessImageNameW(handle, 0, buf.as_mut_ptr(), &mut size) };
+        unsafe {
+            CloseHandle(handle);
+        }
+        if ok == 0 || size == 0 {
+            return None;
+        }
+        let full = String::from_utf16_lossy(&buf[..size as usize]);
+        let name = full
+            .rsplit(['\\', '/'])
+            .next()
+            .unwrap_or(&full)
+            .to_lowercase();
+        Some(name)
+    }
+
+    pub fn window_rect(hwnd: isize) -> Option<WindowRect> {
+        if !is_window_usable(hwnd) {
+            return None;
+        }
+        let mut r = Rect {
+            left: 0,
+            top: 0,
+            right: 0,
+            bottom: 0,
+        };
+        let ok = unsafe { GetWindowRect(hwnd, &mut r) };
+        if ok == 0 {
+            None
+        } else {
+            Some(WindowRect {
+                left: r.left,
+                top: r.top,
+                right: r.right,
+                bottom: r.bottom,
+            })
+        }
+    }
+
+    // NOTE: Never use cross-process SetWindowLongPtrW(GWLP_HWNDPARENT, owner_hwnd).
+    // On Windows, cross-process window ownership attaches both processes' Win32 input queues,
+    // which causes synchronous UI deadlocks (Event 1002 Application Hang) between WebView2 and
+    // Electron harnesses like Antigravity/VS Code. Harness scoping is handled safely via
+    // foreground polling + suspend/resume without ever mutating cross-process ownership.
+
+    fn is_ignored_shell_process(exe: &str) -> bool {
+        matches!(
+            exe,
+            "explorer.exe"
+                | "searchhost.exe"
+                | "shellexperiencehost.exe"
+                | "startmenuexperiencehost.exe"
+                | "applicationframehost.exe"
+                | "vibescroll.exe"
+        )
+    }
+
+    fn is_known_harness_process(exe: &str) -> bool {
+        matches!(
+            exe,
+            "antigravity.exe"
+                | "claude.exe"
+                | "codex.exe"
+                | "opencode.exe"
+                | "opencode-desktop.exe"
+                | "code.exe"
+                | "code - insiders.exe"
+                | "cursor.exe"
+                | "windsurf.exe"
+                | "zed.exe"
+                | "windowsterminal.exe"
+                | "wezterm-gui.exe"
+                | "alacritty.exe"
+                | "mintty.exe"
+                | "pwsh.exe"
+                | "powershell.exe"
+                | "cmd.exe"
+                | "warp.exe"
+                | "hyper.exe"
+                | "idea64.exe"
+                | "webstorm64.exe"
+                | "pycharm64.exe"
+                | "rustrover64.exe"
+        )
+    }
+
+    fn is_candidate_app_window(hwnd: isize) -> bool {
+        if !is_window_usable(hwnd) || is_own_window(hwnd) || is_transient_os_switcher(hwnd) {
+            return false;
+        }
+        let ex = unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) };
+        if (ex & WS_EX_TOOLWINDOW) != 0 {
+            return false;
+        }
+        let title = window_title(hwnd);
+        if title.trim().is_empty()
+            || title == "Program Manager"
+            || title == "Windows Input Experience"
+        {
+            return false;
+        }
+        match window_rect(hwnd) {
+            Some(r) => r.width() >= 300 && r.height() >= 240,
+            None => false,
+        }
+    }
+
+    fn is_harness_window(hwnd: isize) -> bool {
+        if let Some(exe) = window_process_name(hwnd) {
+            if is_known_harness_process(&exe) {
+                return true;
+            }
+            if is_ignored_shell_process(&exe) {
+                return false;
+            }
+        }
+        let t = window_title(hwnd).to_lowercase();
+        [
+            "antigravity",
+            "claude",
+            "codex",
+            "visual studio code",
+            "cursor",
+            "windsurf",
+            "opencode",
+            "windows terminal",
+        ]
+        .iter()
+        .any(|k| t.contains(k))
+    }
+
+    struct EnumCollector {
+        first_non_shell: Option<isize>,
+        first_harness: Option<isize>,
+    }
+
+    unsafe extern "system" fn enum_cb(hwnd: isize, lparam: isize) -> i32 {
+        let col = &mut *(lparam as *mut EnumCollector);
+        if is_candidate_app_window(hwnd) {
+            let exe = window_process_name(hwnd).unwrap_or_default();
+            if col.first_harness.is_none() && is_harness_window(hwnd) {
+                col.first_harness = Some(hwnd);
+                return 0;
+            }
+            if col.first_non_shell.is_none() && !is_ignored_shell_process(&exe) {
+                col.first_non_shell = Some(hwnd);
+            }
+        }
+        1
+    }
+
+    pub fn detect_harness_window() -> Option<isize> {
+        let fg_candidate = foreground_window().filter(|h| is_candidate_app_window(*h));
+        if let Some(fg) = fg_candidate {
+            if is_harness_window(fg) {
+                return Some(fg);
+            }
+        }
+        let mut collector = EnumCollector {
+            first_non_shell: None,
+            first_harness: None,
+        };
+        unsafe {
+            EnumWindows(enum_cb, (&mut collector as *mut EnumCollector) as isize);
+        }
+        collector.first_harness.or(collector.first_non_shell)
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+mod imp {
+    use super::WindowRect;
+
+    pub fn foreground_window() -> Option<isize> {
+        None
+    }
+    pub fn is_own_window(_hwnd: isize) -> bool {
+        false
+    }
+    pub fn is_window_usable(_hwnd: isize) -> bool {
+        false
+    }
+    pub fn is_transient_os_switcher(_hwnd: isize) -> bool {
+        false
+    }
+    pub fn window_title(_hwnd: isize) -> String {
+        String::new()
+    }
+    pub fn window_process_name(_hwnd: isize) -> Option<String> {
+        None
+    }
+    pub fn window_rect(_hwnd: isize) -> Option<WindowRect> {
+        None
+    }
+    pub fn detect_harness_window() -> Option<isize> {
+        None
+    }
+}
+
+pub use imp::{
+    detect_harness_window, foreground_window, is_own_window, is_transient_os_switcher,
+    is_window_usable, window_process_name, window_rect,
+};

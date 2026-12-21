@@ -1,0 +1,20 @@
+# Rust / Tauri build artifacts
+/src-tauri/target/
+/src-tauri/gen/
+**/target/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.log
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Local test profiles & workspace agent hooks
+.vibescroll-dev-profile/
+.agents/
