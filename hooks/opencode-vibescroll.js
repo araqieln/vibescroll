@@ -21,7 +21,7 @@ function cleanSession(raw) {
 function autoLaunch(session) {
   const now = Date.now()
   if (now - lastSpawnAt < 4000) return
-  if (!BIN_PATH || BIN_PATH === "__VIBESCROLL_BIN__" || !existsSync(BIN_PATH)) return
+  if (!BIN_PATH || BIN_PATH.startsWith("__") || !existsSync(BIN_PATH)) return
   lastSpawnAt = now
   try {
     const child = spawn(BIN_PATH, [`--initial-busy=${session}`], {
