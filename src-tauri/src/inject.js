@@ -136,6 +136,7 @@
     friendsMode: Boolean(init.friendsMode),
     friendsMeta: init.friendsMeta && typeof init.friendsMeta === 'object' ? init.friendsMeta : null,
     friendsUnread: typeof init.friendsUnread === 'number' ? init.friendsUnread : 0,
+    freshUnread: false,
     visiblePlatforms: Array.isArray(init.visiblePlatforms)
       ? init.visiblePlatforms
       : [
@@ -2570,7 +2571,9 @@
 
       if (state.friendsUnread > 0) {
         const badgeText = state.friendsUnread > 9 ? '9+' : String(state.friendsUnread);
-        fBtn.appendChild(domEl('span', { class: 'unread-dot', text: badgeText }));
+        fBtn.appendChild(
+          domEl('span', { class: `unread-dot${state.freshUnread ? ' fresh' : ''}`, text: badgeText })
+        );
       }
 
       fBtn.addEventListener('click', (ev) => {
@@ -2780,6 +2783,12 @@
           line-height: 14px;
           text-align: center;
           box-shadow: 0 0 0 1.5px rgba(14, 14, 17, 0.95), 0 2px 6px rgba(239, 68, 68, 0.7);
+        }
+        .unread-dot.fresh {
+          animation: vs-unread 0.7s ease-in-out 4;
+        }
+        @keyframes vs-unread {
+          50% { transform: scale(1.45); }
         }
         .split-btn.add-friends {
           background: rgba(34, 197, 94, 0.32);
@@ -4696,7 +4705,15 @@
       if (!patch || typeof patch !== 'object') return;
       if (Array.isArray(patch.visiblePlatforms)) state.visiblePlatforms = patch.visiblePlatforms;
       if (Array.isArray(patch.activePanes)) state.activePanes = patch.activePanes;
-      if (typeof patch.friendsUnread === 'number') state.friendsUnread = patch.friendsUnread;
+      if (typeof patch.friendsUnread === 'number') {
+        // Pulse the badge once when something new arrived (the switcher is rebuilt on every sync)
+        if (patch.friendsUnread > state.friendsUnread) {
+          state.freshUnread = true;
+          clearTimeout(state.freshTimer);
+          state.freshTimer = setTimeout(() => { state.freshUnread = false; }, 2800);
+        }
+        state.friendsUnread = patch.friendsUnread;
+      }
       if (patch.friendsMeta !== undefined) state.friendsMeta = patch.friendsMeta;
       if (typeof patch.isAudioOwner === 'boolean') state.isAudioOwner = patch.isAudioOwner;
       if (typeof patch.aiMode === 'boolean') state.aiMode = patch.aiMode;

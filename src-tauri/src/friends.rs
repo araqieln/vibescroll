@@ -28,6 +28,8 @@ pub struct FriendsSnapshot {
     pub ig_count: usize,
     pub tt_count: usize,
     pub last_sync_note: String,
+    /// Outcome of the last automatic inbox check, e.g. `threads_20_videos_4`.
+    pub last_watch_note: String,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -43,6 +45,7 @@ struct InnerFriends {
     replay_all: bool,
     syncing: bool,
     last_sync_note: String,
+    watch_result: Option<(bool, String)>,
 }
 
 #[derive(Clone)]
@@ -106,6 +109,7 @@ impl FriendsStore {
                 replay_all: false,
                 syncing: false,
                 last_sync_note: "waiting".to_string(),
+                watch_result: None,
             })),
         }
     }
@@ -141,6 +145,18 @@ impl FriendsStore {
         let mut st = self.lock();
         st.syncing = syncing;
         st.last_sync_note = note.into();
+    }
+
+    pub fn clear_watch_result(&self) {
+        self.lock().watch_result = None;
+    }
+
+    pub fn set_watch_result(&self, ok: bool, note: String) {
+        self.lock().watch_result = Some((ok, note));
+    }
+
+    pub fn watch_result(&self) -> Option<(bool, String)> {
+        self.lock().watch_result.clone()
     }
 
     /// Inserts or updates a DM video item. Returns true if unread count or current metadata changed.
@@ -334,6 +350,11 @@ impl FriendsStore {
             ig_count,
             tt_count,
             last_sync_note: st.last_sync_note.clone(),
+            last_watch_note: st
+                .watch_result
+                .as_ref()
+                .map(|(_, note)| note.clone())
+                .unwrap_or_default(),
         }
     }
 }

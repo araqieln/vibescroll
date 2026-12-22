@@ -198,6 +198,11 @@ pub fn spawn_hook_server(
                     let snap = store.snapshot();
                     (200, serde_json::to_string(&snap).unwrap_or_default())
                 }
+                "/friends/check" => {
+                    let handle = app.clone();
+                    thread::spawn(move || crate::overlay::check_instagram_inbox(&handle));
+                    (200, r#"{"ok":true}"#.to_string())
+                }
                 "/friends/refresh" => {
                     crate::overlay::trigger_friends_sync_async(&app);
                     let store = app.state::<crate::friends::FriendsStore>();

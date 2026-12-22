@@ -16,7 +16,9 @@ pub const LOGIN_LABEL: &str = "login";
 const SYNC_IG_LABEL: &str = "sync-ig";
 const SYNC_TT_LABEL: &str = "sync-tt";
 const FRIENDS_SLOT_LABELS: [&str; 2] = ["pane-friends-a", "pane-friends-b"];
+const WATCH_IG_LABEL: &str = "watch-ig";
 const INJECT_JS: &str = include_str!("inject.js");
+const DM_WATCH_JS: &str = include_str!("dm_watch.js");
 const APP_ICON_PNG: &[u8] = include_bytes!("../icons/128x128.png");
 
 /// Shared WebView2 browser arguments across ALL webviews (overlay panes + settings + login + sync).
@@ -908,6 +910,11 @@ fn handle_internal_command(app: &AppHandle, source_pane: PaneId, nav_url: &Url) 
                     store.set_syncing(false, note);
                 }
             }
+            "/dm-watch-done" => {
+                let ok = q_param("ok").as_deref() == Some("1");
+                let note = q_param("note").unwrap_or_default();
+                handle.state::<FriendsStore>().set_watch_result(ok, note);
+            }
             "/friends-next" => {
                 let store = handle.state::<FriendsStore>();
                 let _ = store.step_next();
@@ -1768,6 +1775,86 @@ pub fn trigger_friends_sync_async(app: &AppHandle) {
         }
         broadcast_flags_to_all(&handle);
     });
+}
+
+const FRIENDS_WATCH_EVERY: Duration = Duration::from_secs(180);
+const FRIENDS_WATCH_BACKOFF: Duration = Duration::from_secs(30 * 60);
+
+/// Keeps the red Friends badge current without the user pressing refresh.
+/// Instagram only: TikTok has no way to list messages without opening the conversations.
+pub fn start_friends_watch(app: &AppHandle) {
+    let handle = app.clone();
+    thread::spawn(move || {
+        let mut failures = 0u32;
+        loop {
+            // Three misses in a row usually mean signed out or rate limited: stop knocking for a while
+            thread::sleep(if failures >= 3 {
+                FRIENDS_WATCH_BACKOFF
+            } else {
+                FRIENDS_WATCH_EVERY
+            });
+            let shared = handle.state::<SharedState>();
+            let cfg = shared.get_config();
+            let ig_connected = cfg
+                .platforms
+                .iter()
+                .any(|p| p.id == Platform::Instagram && p.connected);
+            let in_use = shared.is_overlay_visible() || crate::bubble::peek().is_some();
+            let store = handle.state::<FriendsStore>();
+            if !cfg.friends_on() || !ig_connected || !in_use || store.snapshot().syncing {
+                continue;
+            }
+            failures = if check_instagram_inbox(&handle) { 0 } else { failures + 1 };
+        }
+    });
+}
+
+/// One inbox read inside a tiny hidden document. Returns whether Instagram answered.
+pub fn check_instagram_inbox(app: &AppHandle) -> bool {
+    let store = app.state::<FriendsStore>();
+    store.clear_watch_result();
+    {
+        let _guard = op_lock().lock().unwrap_or_else(|e| e.into_inner());
+        let Some(host) = app.get_window(OVERLAY_LABEL) else {
+            return false;
+        };
+        let Ok(url) = Url::parse("https://www.instagram.com/robots.txt") else {
+            return false;
+        };
+        let app_nav = app.clone();
+        #[allow(unused_mut)]
+        let mut b = WebviewBuilder::new(WATCH_IG_LABEL, WebviewUrl::External(url))
+            .data_directory(webview_profile_dir(app))
+            .initialization_script(DM_WATCH_JS)
+            .on_navigation(move |nav_url| {
+                if nav_url.host_str() == Some("vibescroll.internal") {
+                    handle_internal_command(&app_nav, PaneId::Instagram, nav_url);
+                    return false;
+                }
+                true
+            });
+        #[cfg(target_os = "windows")]
+        {
+            b = b.additional_browser_args(BROWSER_ARGS);
+        }
+        if host
+            .add_child(b, PhysicalPosition::new(-4000, -4000), PhysicalSize::new(16, 16))
+            .is_err()
+        {
+            return false;
+        }
+    }
+    let mut result = None;
+    for _ in 0..100 {
+        thread::sleep(Duration::from_millis(150));
+        result = store.watch_result();
+        if result.is_some() {
+            break;
+        }
+    }
+    let _guard = op_lock().lock().unwrap_or_else(|e| e.into_inner());
+    close_and_wait(app, WATCH_IG_LABEL);
+    result.is_some_and(|(ok, _)| ok)
 }
 
 pub fn show_overlay_sync(app: &AppHandle, focus: bool) -> Result<(), String> {

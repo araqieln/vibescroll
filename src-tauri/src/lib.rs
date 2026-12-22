@@ -453,6 +453,7 @@ pub fn run() {
                 initial_game_mode,
             );
             gamepad::start_gamepad_service(app.handle().clone(), shared.clone());
+            overlay::start_friends_watch(app.handle());
             setup_tray(app.handle())?;
 
             if !onboarded {
