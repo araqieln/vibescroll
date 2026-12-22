@@ -17,6 +17,7 @@
 | `EDGE_MARGIN_X` | `16` | Logical pixels from window/screen edge |
 | `EDGE_MARGIN_TOP` | `16` | Logical pixels from top edge |
 | `EDGE_MARGIN_BOTTOM` | `56` | Logical pixels above Windows taskbar (20px when anchored inside harness window) |
+| `pin_to_harness` | `false` | AI mode: hide when leaving the AI window; a player opened by hand always stays. The player follows that window only while no monitor is chosen |
 | `saver_mode` | `false` | One platform loaded at a time, no split view, no Friends, no parked panes |
 | `multi_stream` / `friends_enabled` | `true` | Optional split view and Friends tab (both off in saver mode) |
 | `monitor` | empty | Win32 display name, e.g. `\\\\.\\DISPLAY2`; empty or unplugged falls back to the current/primary monitor |

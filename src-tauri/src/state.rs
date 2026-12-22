@@ -94,6 +94,8 @@ struct InnerState {
     debounce_until: Option<Instant>,
     overlay_visible: bool,
     boss_hidden: bool,
+    /// The user hid the player while the AI was working: stay away until it has finished.
+    dismissed: bool,
     show_pending: bool,
     manual_pin: bool,
     pinned_hwnd: Option<isize>,
@@ -125,6 +127,7 @@ impl SharedState {
                 debounce_until: None,
                 overlay_visible: false,
                 boss_hidden: false,
+                dismissed: false,
                 show_pending: false,
                 manual_pin: false,
                 pinned_hwnd: None,
@@ -175,7 +178,10 @@ impl SharedState {
         }
         st.config.always_open
             || st.manual_pin
-            || (st.config.enabled && !st.sessions.is_empty() && st.debounce_until.is_none())
+            || (st.config.enabled
+                && !st.dismissed
+                && !st.sessions.is_empty()
+                && st.debounce_until.is_none())
     }
 
     pub fn should_still_show(&self) -> bool {
@@ -445,7 +451,8 @@ impl SharedState {
     }
 
     fn check_harness_foreground(st: &InnerState) -> Option<bool> {
-        if !st.config.is_ai_mode() || !st.config.pin_to_harness {
+        // A player the user opened themself stays, whichever window is in front
+        if !st.config.is_ai_mode() || !st.config.pin_to_harness || st.manual_pin {
             return Some(true);
         }
         let Some(target) = st.pinned_hwnd else {
@@ -516,7 +523,7 @@ impl SharedState {
             }
             st.last_event = format!("busy:{session}");
 
-            if st.boss_hidden || st.overlay_visible || st.show_pending {
+            if st.boss_hidden || st.dismissed || st.overlay_visible || st.show_pending {
                 false
             } else if st.config.debounce_ms == 0 {
                 st.debounce_until = None;
@@ -562,6 +569,7 @@ impl SharedState {
             if st.sessions.is_empty() {
                 st.debounce_until = None;
                 st.focus_suppressed = false;
+                st.dismissed = false;
                 !st.manual_pin && !st.config.always_open
             } else {
                 false
@@ -580,6 +588,7 @@ impl SharedState {
             let mut st = self.lock_state();
             st.manual_pin = true;
             st.boss_hidden = false;
+            st.dismissed = false;
             st.focus_suppressed = false;
             st.debounce_until = None;
             st.show_pending = true;
@@ -597,6 +606,7 @@ impl SharedState {
             st.boss_hidden = false;
             st.focus_suppressed = false;
             st.debounce_until = None;
+            st.dismissed = st.config.is_ai_mode() && !st.sessions.is_empty();
             st.sessions.clear();
             if st.config.is_ai_mode() && st.config.always_open {
                 st.config.always_open = false;
@@ -618,6 +628,7 @@ impl SharedState {
             let mut st = self.lock_state();
             st.manual_pin = true;
             st.boss_hidden = false;
+            st.dismissed = false;
             st.focus_suppressed = false;
             st.debounce_until = None;
             st.show_pending = true;
@@ -635,6 +646,7 @@ impl SharedState {
             st.boss_hidden = false;
             st.focus_suppressed = false;
             st.debounce_until = None;
+            st.dismissed = st.config.is_ai_mode() && !st.sessions.is_empty();
             st.sessions.clear();
             if st.config.is_ai_mode() && st.config.always_open {
                 st.config.always_open = false;
@@ -752,6 +764,7 @@ impl SharedState {
                     if pruned_to_empty {
                         st.debounce_until = None;
                         st.focus_suppressed = false;
+                        st.dismissed = false;
                         st.last_event = "timeout:stale-session".to_string();
                     }
 

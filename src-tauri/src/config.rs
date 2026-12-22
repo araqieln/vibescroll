@@ -171,7 +171,7 @@ pub struct AppConfig {
 impl Default for AppConfig {
     fn default() -> Self {
         Self {
-            schema_version: 2,
+            schema_version: 3,
             onboarded: false,
             mode: AppMode::Free,
             platform: Platform::Instagram,
@@ -195,7 +195,7 @@ impl Default for AppConfig {
             always_on_top: true,
             game_mode: false,
             always_open: false,
-            pin_to_harness: true,
+            pin_to_harness: false,
             frameless: true,
             enabled: true,
             language: "tr".to_string(),
@@ -207,7 +207,7 @@ impl Default for AppConfig {
 
 impl AppConfig {
     pub fn sanitized(mut self) -> Self {
-        self.schema_version = 2;
+        self.schema_version = 3;
 
         // Deduplicate & strip LegacyOther from platforms, then append any missing defaults
         let mut clean_platforms: Vec<PlatformEntry> = Vec::with_capacity(3);
@@ -375,11 +375,10 @@ pub fn load_config(app: &AppHandle) -> AppConfig {
         }
     };
 
-    let is_v1 = val
+    let version = val
         .get("schema_version")
         .and_then(|v| v.as_u64())
-        .unwrap_or(1)
-        < 2;
+        .unwrap_or(1);
 
     let mut cfg: AppConfig = match serde_json::from_value(val) {
         Ok(c) => c,
@@ -390,10 +389,13 @@ pub fn load_config(app: &AppHandle) -> AppConfig {
         }
     };
 
-    if is_v1 {
+    if version < 3 {
+        // Pinning was on by default and hid the player on every Alt+Tab; now it is a choice
+        cfg.pin_to_harness = false;
+    }
+    if version < 2 {
         // Migrate v0.1 -> v0.2: Free standalone mode is now default; preserve user preferences
         // and show onboarding on first v0.2 launch so user can pick/connect platforms cleanly.
-        cfg.schema_version = 2;
         cfg.mode = AppMode::Free;
         cfg.onboarded = false;
         cfg.hotkey = DEFAULT_HOTKEY.to_string();

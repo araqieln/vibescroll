@@ -311,7 +311,8 @@ pub fn run_cli(args: &[String]) -> Option<i32> {
         // For the installer: 10 = at least one tool is here and not connected yet
         "--ai-detect" => Some(if status().iter().any(|t| t.installed && !t.connected) { 10 } else { 0 }),
         "--ai-connect" => {
-            let mut failed = enable_ai_mode().is_err();
+            // Only connects. AI mode itself stays as it is, off unless the user turns it on in Settings
+            let mut failed = false;
             for tool in TOOLS.into_iter().filter(|t| t.installed()) {
                 failed |= tool.connect().is_err();
             }
@@ -327,15 +328,6 @@ pub fn run_cli(args: &[String]) -> Option<i32> {
 
 fn config_file() -> Option<PathBuf> {
     env_dir("APPDATA").map(|d| d.join(APP_ID).join("config.json"))
-}
-
-fn enable_ai_mode() -> Result<(), String> {
-    let path = config_file().ok_or("APPDATA is not set")?;
-    edit_json(&path, |root| {
-        root.entry("schema_version").or_insert(json!(2));
-        root.insert("mode".into(), json!("ai-coding"));
-        Ok(())
-    })
 }
 
 fn hook_client(action: Option<&str>, session: Option<String>) {

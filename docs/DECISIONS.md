@@ -86,6 +86,10 @@
 - **Decision:** Releases ship as a per-user NSIS `Setup.exe`. The exe is its own hook client and edits the AI tools' settings itself; the installer only asks and calls it.
 - **Rationale:** Building from source asked every user for Rust and hundreds of crates, and AI mode needed Python on top. Settings files of other programs are edited conservatively: unreadable JSON is left alone, key order is kept (`preserve_order`), a backup is written, and connect followed by disconnect restores the file byte for byte in tests. The started player must not inherit the hook's pipes, otherwise the AI tool would wait for it.
 
+## ADR-021: AI Mode Never Surprises
+- **Decision:** AI mode and window pinning start switched off; the installer only connects tools. A monitor chosen by the user beats the AI window, a player opened by hand is never hidden by a window switch, and hiding the player keeps it away until the AI has finished. Only known AI tools and editors count as the AI window.
+- **Rationale:** Found in the first real installation: with both on by default the player ignored the chosen monitor and vanished on Alt+Tab. The search for the AI window also fell back to any open window and accepted browser tabs with "Claude" in the title. Checked and not needed: Claude Desktop gives its child processes a private AppData, but only for folders that do not exist yet, and AI mode cannot be on before the app has created them.
+
 ## ADR-020: Signed In-App Updates From GitHub Releases
 - **Decision:** Installed copies read `latest.json` from the newest GitHub release and update themselves when the user presses the button. Nothing installs on its own.
 - **Rationale:** People who installed an exe have no other way to learn about a new version. The feature has to be in the first release, because copies without it would need a manual update.

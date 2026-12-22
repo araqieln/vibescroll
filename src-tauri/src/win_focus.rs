@@ -273,6 +273,24 @@ mod imp {
         )
     }
 
+    /// A tab titled "Claude" is a web page, not a tool that can call our hooks.
+    fn is_browser(exe: &str) -> bool {
+        matches!(
+            exe,
+            "chrome.exe"
+                | "msedge.exe"
+                | "firefox.exe"
+                | "zen.exe"
+                | "brave.exe"
+                | "opera.exe"
+                | "vivaldi.exe"
+                | "arc.exe"
+                | "helium.exe"
+                | "librewolf.exe"
+                | "chromium.exe"
+        )
+    }
+
     fn is_known_harness_process(exe: &str) -> bool {
         matches!(
             exe,
@@ -328,7 +346,7 @@ mod imp {
             if is_known_harness_process(&exe) {
                 return true;
             }
-            if is_ignored_shell_process(&exe) {
+            if is_ignored_shell_process(&exe) || is_browser(&exe) {
                 return false;
             }
         }
@@ -347,41 +365,26 @@ mod imp {
         .any(|k| t.contains(k))
     }
 
-    struct EnumCollector {
-        first_non_shell: Option<isize>,
-        first_harness: Option<isize>,
-    }
-
     unsafe extern "system" fn enum_cb(hwnd: isize, lparam: isize) -> i32 {
-        let col = &mut *(lparam as *mut EnumCollector);
-        if is_candidate_app_window(hwnd) {
-            let exe = window_process_name(hwnd).unwrap_or_default();
-            if col.first_harness.is_none() && is_harness_window(hwnd) {
-                col.first_harness = Some(hwnd);
-                return 0;
-            }
-            if col.first_non_shell.is_none() && !is_ignored_shell_process(&exe) {
-                col.first_non_shell = Some(hwnd);
-            }
+        if is_candidate_app_window(hwnd) && is_harness_window(hwnd) {
+            *(lparam as *mut Option<isize>) = Some(hwnd);
+            return 0;
         }
         1
     }
 
+    /// The AI tool's window: the one in front, else the topmost one that is open.
     pub fn detect_harness_window() -> Option<isize> {
-        let fg_candidate = foreground_window().filter(|h| is_candidate_app_window(*h));
-        if let Some(fg) = fg_candidate {
-            if is_harness_window(fg) {
-                return Some(fg);
-            }
+        let in_front = foreground_window()
+            .filter(|h| is_candidate_app_window(*h) && is_harness_window(*h));
+        if in_front.is_some() {
+            return in_front;
         }
-        let mut collector = EnumCollector {
-            first_non_shell: None,
-            first_harness: None,
-        };
+        let mut found: Option<isize> = None;
         unsafe {
-            EnumWindows(enum_cb, (&mut collector as *mut EnumCollector) as isize);
+            EnumWindows(enum_cb, (&mut found as *mut Option<isize>) as isize);
         }
-        collector.first_harness.or(collector.first_non_shell)
+        found
     }
 
     /// Reasserts HWND_TOPMOST without activating or stealing focus (keeps borderless games focused).

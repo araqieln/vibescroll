@@ -99,7 +99,7 @@ On first launch, VibeScroll opens the **Account Setup** screen:
 
 Want VibeScroll to pop up only while your AI agent is thinking?
 
-The installer offers this when it finds a supported tool. To change it later:
+The installer offers to connect the tools it finds. AI mode itself starts switched off:
 
 1. Turn on **Open while AI is working** in **Settings → AI mode**.
 2. Press **Connect** next to Claude Code, Codex, OpenCode or Antigravity. Existing hooks stay as they are, a backup of the settings file is kept next to it, and **Remove** undoes the change. Uninstalling VibeScroll removes the connections too.

@@ -250,7 +250,8 @@ fn compute_geometry(
     pane_count: usize,
     pinned_hwnd: Option<isize>,
 ) -> MultiPaneGeometry {
-    let harness = if cfg.is_ai_mode() && cfg.pin_to_harness {
+    // Follow the AI window only until the user picks a monitor
+    let harness = if cfg.is_ai_mode() && cfg.pin_to_harness && cfg.monitor.is_empty() {
         pinned_hwnd.and_then(crate::win_focus::window_rect)
     } else {
         None
