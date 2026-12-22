@@ -50,7 +50,7 @@ src-tauri/target/release/vibescroll.exe
 On first launch, VibeScroll opens the **Account Setup** screen:
 1. Click **Sign In** on Instagram Reels, TikTok, or YouTube Shorts (or **Add Without Account** for TikTok/YouTube). Your session is detected automatically and stored locally in a persistent WebView2 profile.
 2. Click **Start Watching** — only your connected platforms appear in the top bar.
-3. Click the **⚙** gear icon at the top right (or the system tray icon) anytime to reorder platforms, set your global hide/show shortcut, pick a corner/size, or enable optional AI Mode.
+3. Click the **⚙** gear in the mascot menu on the left edge (or the system tray icon) anytime to reorder platforms, set your global hide/show shortcut, pick a corner/size, or enable optional AI Mode.
 
 ---
 
@@ -66,8 +66,8 @@ On first launch, VibeScroll opens the **Account Setup** screen:
 | **Saver Mode** | Loads only the platform you are watching. Split view and the Friends tab can also be switched off one by one in full mode. |
 | **Floating Mascot Bubble** | The mascot button on the left edge shrinks the player to a small icon. Drag it anywhere; click it and the player grows back in the nearest corner. |
 | **Game Controller** | Assign one controller button in Settings: press for the next video, hold for the previous one. The game receives the button too, so pick one it does not use. |
-| **Refresh & Quit** | The bottom bar has a refresh button (brand-new feed behind the loading screen). The left edge has a two-click quit that harness hooks respect. |
-| **Corner Menu** | The gear at the top right opens Settings; hovering it unfolds auto-scroll, the AI lock and hide. |
+| **Refresh & Quit** | The bottom bar has a refresh button (brand-new feed behind the loading screen). Quit sits in the mascot menu, takes two clicks, and harness hooks respect it. |
+| **Mascot Menu** | Only the mascot is visible on the left edge. Click it to shrink the player; hover it to unfold Settings, auto-scroll, the AI lock, hide and quit. |
 | **Platform Manager & Onboarding** | Guided first-run setup with automatic session cookie detection. Only connected & visible platforms appear in the top bar, in your exact chosen order. |
 | **Fixed-Resolution Mini Window** | Non-resizable (`resizable: false`) borderless window sized strictly by your Scale % and active pane count, with automatic monitor-width clamping so 2–3 panes never overflow off-screen. |
 | **Global Hide / Show Hotkey** | Native Win32 `RegisterHotKey` boss key (default `Alt+Shift+V`, customizable in Settings) works even inside games — mutes & pauses every stream immediately and restores the exact same layout on the next press. |

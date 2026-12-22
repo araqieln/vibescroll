@@ -163,7 +163,6 @@
     language: typeof init.language === 'string' && HUD_I18N[init.language] ? init.language : 'tr',
     logoDataUri: typeof init.logoDataUri === 'string' ? init.logoDataUri : '',
     topPill: null,
-    railHost: null,
     menuHost: null,
     splashVisible: false,
     splashShownAt: 0,
@@ -360,11 +359,8 @@
       overflow: hidden !important;
     }
     html.vs-boot-veil #vibescroll-hud-host,
-    html.vs-boot-veil #vibescroll-rail-host,
     html.vs-boot-veil #vibescroll-menu-host,
-    html.vs-dialog-open #vibescroll-rail-host,
     html.vs-dialog-open #vibescroll-menu-host,
-    #vibescroll-rail-host[hidden],
     #vibescroll-menu-host[hidden] {
       display: none !important;
     }
@@ -532,6 +528,10 @@
       margin-right: 0 !important;
       left: 0 !important;
       right: 0 !important;
+      transform: none !important;
+      border-radius: 0 !important;
+      box-sizing: border-box !important;
+    }
     /* Instagram & TikTok: every box between the panel and its scrolling list grows with the panel */
     html.vs-comment-open [data-vs-comment-sheet="1"][data-vs-fill="box"] {
       overflow: hidden !important;
@@ -563,10 +563,6 @@
     html.vs-comment-open [data-vs-comment-sheet="1"] [data-vs-fill="scroll"] {
       overflow-y: auto !important;
       overflow-x: hidden !important;
-    }
-      transform: none !important;
-      border-radius: 0 !important;
-      box-sizing: border-box !important;
     }
     /* YouTube Shorts: fit engagement panel cleanly inside 100vw with zero left/right clipping */
     html.vs-comment-open ytd-engagement-panel-section-list-renderer[data-vs-comment-sheet="1"] {
@@ -947,7 +943,6 @@
     const loader = document.getElementById('vibescroll-loader');
     if (hudHost) keepNodes.add(hudHost);
     if (topHost) keepNodes.add(topHost);
-    if (state.railHost) keepNodes.add(state.railHost);
     if (state.menuHost) keepNodes.add(state.menuHost);
     if (splashHost) keepNodes.add(splashHost);
     if (friendsBadge) keepNodes.add(friendsBadge);
@@ -1185,18 +1180,23 @@
       closeOpenSiteDialogs();
     });
     shadow.appendChild(btn);
-    if (state.markedSheet.size) clearSheetFill();
     document.body.appendChild(host);
     return host;
   }
 
   function clearCommentSheetMarks() {
+    if (state.markedSheet.size) clearSheetFill();
     for (const el of state.markedSheet) {
       if (el.isConnected) el.removeAttribute('data-vs-sheet-visible');
     }
     state.markedSheet = applyDiff(state.markedSheet, new Set(), 'data-vs-comment-sheet');
     state.markedSheetPath = applyDiff(state.markedSheetPath, new Set(), 'data-vs-sheet-path');
     document.documentElement?.classList.remove('vs-comment-open');
+    if (state.stageVideo && state.stageVideo.isConnected) {
+      markPathForVideos([state.stageVideo]);
+    }
+  }
+
   /** Marks the boxes from the sheet down to its scrolling comment list, whatever the site calls them. */
   function fillCommentSheet(sheet) {
     if (hostKind() === 'yt') return;
@@ -1219,11 +1219,6 @@
     document.querySelectorAll('[data-vs-fill]').forEach((el) => el.removeAttribute('data-vs-fill'));
   }
 
-    if (state.stageVideo && state.stageVideo.isConnected) {
-      markPathForVideos([state.stageVideo]);
-    }
-  }
-
   function applyCommentSheetNow(sheet) {
     if (!sheet || !document.documentElement) return false;
     document.documentElement.classList.add('vs-comment-open');
@@ -1240,12 +1235,12 @@
     while (cur && cur !== document.body && cur !== document.documentElement) {
       cur.removeAttribute('data-vs-away');
       state.markedAway.delete(cur);
-    fillCommentSheet(sheet);
       nextPath.add(cur);
       cur = cur.parentElement;
     }
     state.markedSheet = applyDiff(state.markedSheet, nextSheet, 'data-vs-comment-sheet');
     state.markedSheetPath = applyDiff(state.markedSheetPath, nextPath, 'data-vs-sheet-path');
+    fillCommentSheet(sheet);
     requestAnimationFrame(() => {
       if (state.commentsMode && sheet.isConnected) {
         sheet.setAttribute('data-vs-sheet-visible', '1');
@@ -2887,7 +2882,7 @@
     state.hudEls.gearBtn.title = tHud('settings');
     state.hudEls.hideBtn.title = tHud('hide');
     state.hudEls.refreshBtn.title = tHud('refreshFeed');
-    syncCornerMenu();
+    syncMascotMenu();
     state.hudEls.muteBtn.title = tHud('mute');
     if (!state.hudEls.shareCopyBtn.classList.contains('done')) {
       state.hudEls.shareCopyLabel.textContent = tHud('copyLink');
@@ -3140,124 +3135,17 @@
     card.append(avatarWrap, txt, watchedBtn);
   }
 
-  // Left edge: mascot (shrink to bubble) and quit, only on the leftmost pane.
-  function ensureSideRail() {
-    if (!document.body || document.getElementById('vibescroll-rail-host')) return;
-    const host = document.createElement('div');
-    host.id = 'vibescroll-rail-host';
-    host.style.cssText =
-      'position:fixed;left:8px;top:50%;transform:translateY(-50%);z-index:2147483644;display:block';
-    const shadow = host.attachShadow({ mode: 'open' });
-    appendStyle(
-      shadow,
-      `
-        .rail {
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          gap: 4px;
-          padding: 3px;
-          border-radius: 999px;
-          background: rgba(14, 14, 17, 0.5);
-          border: 1px solid rgba(255, 255, 255, 0.13);
-          opacity: 0.5;
-          transition: opacity 0.16s ease, background 0.16s ease;
-        }
-        .rail:hover, .rail:focus-within {
-          opacity: 1;
-          background: rgba(14, 14, 17, 0.92);
-        }
-        button {
-          all: unset;
-          box-sizing: border-box;
-          width: 28px;
-          height: 28px;
-          border-radius: 50%;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          color: #e4e4e7;
-          cursor: pointer;
-          transition: background 0.12s ease;
-        }
-        button:hover { background: rgba(255, 255, 255, 0.16); }
-        button:focus-visible { outline: 2px solid var(--vs-accent, #f472b6); }
-        #miniBtn { border: 1.5px solid var(--vs-accent, #f472b6); overflow: hidden; }
-        #miniBtn img { width: 100%; height: 100%; object-fit: cover; display: block; }
-        #quitBtn.armed { background: #ef4444; color: #ffffff; }
-        svg {
-          width: 15px;
-          height: 15px;
-          fill: none;
-          stroke: currentColor;
-          stroke-width: 2.1;
-          stroke-linecap: round;
-          stroke-linejoin: round;
-        }
-      `
-    );
-    const icon = (paths) =>
-      svgEl('svg', { viewBox: '0 0 24 24' }, paths.map((d) => svgEl('path', { d })));
-    const button = (id, child, onClick) => {
-      const btn = domEl('button', { id, type: 'button' }, [child]);
-      btn.addEventListener('click', (ev) => {
-        ev.preventDefault();
-        ev.stopPropagation();
-        ev.stopImmediatePropagation();
-        onClick(btn);
-      });
-      return btn;
-    };
-
-    const mini = button('miniBtn', domEl('img', { src: state.logoDataUri, alt: '' }), () => {
-      window.location.href = 'https://vibescroll.internal/minimize';
-    });
-    const quit = button('quitBtn', icon(['M18.4 6.6a9 9 0 1 1-12.8 0', 'M12 2v10']), (btn) => {
-      if (btn.classList.contains('armed')) {
-        window.location.href = 'https://vibescroll.internal/quit';
-        return;
-      }
-      btn.classList.add('armed');
-      btn.title = tHud('quitConfirm');
-      setTimeout(() => {
-        btn.classList.remove('armed');
-        btn.title = tHud('quit');
-      }, 2500);
-    });
-
-    const rail = domEl('div', { class: 'rail' }, [mini, quit]);
-    rail.addEventListener('pointerdown', (ev) => ev.stopPropagation());
-    shadow.appendChild(rail);
-    state.railHost = host;
-    document.body.appendChild(host);
-    syncSideRail();
-  }
-
-  function syncSideRail() {
-    const root = state.railHost?.shadowRoot;
-    if (!root) return;
-    state.railHost.style.setProperty('--vs-accent', state.accentHex);
-    state.railHost.hidden = (state.activePanes[0] || currentPlatformKey()) !== currentPlatformKey();
-    for (const [id, key] of [['miniBtn', 'minimize'], ['quitBtn', 'quit']]) {
-      const btn = root.getElementById(id);
-      btn.title = tHud(key);
-      btn.setAttribute('aria-label', tHud(key));
-    }
-  }
-
-  // Top right: the gear opens Settings; hovering it unfolds the buttons that are needed less often.
-  function createCornerMenu() {
+  // Left edge: only the mascot is visible. Clicking it shrinks the player to the bubble,
+  // hovering it unfolds the window buttons underneath.
+  function createMascotMenu() {
     state.menuHost?.remove();
     const host = document.createElement('div');
     host.id = 'vibescroll-menu-host';
-    host.style.cssText = 'position:fixed;right:8px;z-index:2147483645';
+    host.style.cssText = 'position:fixed;left:8px;top:calc(50% - 18px);z-index:2147483645';
     const shadow = host.attachShadow({ mode: 'open' });
     appendStyle(
       shadow,
       `
-        :host { top: 9px; }
-        /* Three narrow panes: the tab bar reaches this corner, so sit below it */
-        @media (max-width: 300px) { :host { top: 46px; } }
         .menu {
           display: flex;
           flex-direction: column;
@@ -3295,8 +3183,8 @@
           transition: opacity 0.16s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), background 0.12s ease;
         }
         .menu:hover .items button, .menu:focus-within .items button { opacity: 1; transform: none; }
-        .menu:hover .items button:nth-child(2) { transition-delay: 0.04s, 0.04s, 0s; }
-        .menu:hover .items button:nth-child(3) { transition-delay: 0.08s, 0.08s, 0s; }
+        .menu:hover .items button:nth-child(n + 2) { transition-delay: 0.03s, 0.03s, 0s; }
+        .menu:hover .items button:nth-child(n + 4) { transition-delay: 0.07s, 0.07s, 0s; }
         button {
           all: unset;
           box-sizing: border-box;
@@ -3312,8 +3200,9 @@
         }
         button:hover { background: rgba(255, 255, 255, 0.16); }
         button:focus-visible { outline: 2px solid var(--vs-accent, #f472b6); outline-offset: -2px; }
-        #gearBtn svg { transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1); }
-        .menu:hover #gearBtn svg { transform: rotate(60deg); }
+        #miniBtn { border: 1.5px solid var(--vs-accent, #f472b6); overflow: hidden; }
+        #miniBtn img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        #quitBtn.armed { background: #ef4444; color: #ffffff; }
         svg {
           width: 15px;
           height: 15px;
@@ -3355,17 +3244,46 @@
       `
     );
     const icon = (cls, children) => svgEl('svg', { viewBox: '0 0 24 24' }, children);
+    const button = (id, child, onClick) => {
+      const btn = domEl('button', { id, type: 'button' }, [child]);
+      btn.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        ev.stopImmediatePropagation();
+        onClick(btn);
+      });
+      return btn;
+    };
+    const mini = button('miniBtn', domEl('img', { src: state.logoDataUri, alt: '' }), () => {
+      window.location.href = 'https://vibescroll.internal/minimize';
+    });
+    const quit = button('quitBtn', icon(null, [
+      svgEl('path', { d: 'M18.4 6.6a9 9 0 1 1-12.8 0' }),
+      svgEl('path', { d: 'M12 2v10' }),
+    ]), (btn) => {
+      if (btn.classList.contains('armed')) {
+        window.location.href = 'https://vibescroll.internal/quit';
+        return;
+      }
+      btn.classList.add('armed');
+      btn.title = tHud('quitConfirm');
+      setTimeout(() => {
+        btn.classList.remove('armed');
+        btn.title = tHud('quit');
+      }, 2500);
+    });
     const menu = domEl('div', { class: 'menu' }, [
-      domEl('button', { id: 'gearBtn', type: 'button', title: 'VibeScroll settings' }, [
-        icon(null, [
-          svgEl('circle', { cx: 12, cy: 12, r: 3 }),
-          svgEl('path', {
-            d: 'M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z',
-          }),
-        ]),
-      ]),
+      mini,
       domEl('div', { class: 'more' }, [
         domEl('div', { class: 'items' }, [
+          domEl('button', { id: 'gearBtn', type: 'button', title: 'VibeScroll settings' }, [
+            icon(null, [
+              svgEl('circle', { cx: 12, cy: 12, r: 3 }),
+              svgEl('path', {
+                d: 'M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z',
+              }),
+            ]),
+          ]),
           domEl('button', { id: 'autoBtn', type: 'button', 'data-on': '1', title: 'Auto-scroll' }, [
             icon(null, [
               svgEl('polyline', { points: '17 1 21 5 17 9' }),
@@ -3386,6 +3304,7 @@
               svgEl('line', { x1: 6, y1: 6, x2: 18, y2: 18 }),
             ]),
           ]),
+          quit,
         ]),
       ]),
     ]);
@@ -3396,13 +3315,17 @@
     return shadow;
   }
 
-  function syncCornerMenu() {
+  function syncMascotMenu() {
     if (!state.menuHost) return;
     state.menuHost.style.setProperty('--vs-accent', state.accentHex);
-    // One menu per window, on the rightmost video pane
-    const videoPanes = state.activePanes.filter((p) => p !== 'friends');
-    const owner = videoPanes.at(-1) || currentPlatformKey();
+    // One menu per window, on the leftmost video pane
+    const owner = state.activePanes.find((p) => p !== 'friends') || currentPlatformKey();
     state.menuHost.hidden = owner !== currentPlatformKey();
+    for (const [id, key] of [['miniBtn', 'minimize'], ['quitBtn', 'quit']]) {
+      const btn = state.menuHost.shadowRoot.getElementById(id);
+      btn.title = tHud(key);
+      btn.setAttribute('aria-label', tHud(key));
+    }
   }
 
   function ensureBottomDock() {
@@ -3881,7 +3804,7 @@
     ]);
     shadow.appendChild(wrap);
 
-    const menuRoot = createCornerMenu();
+    const menuRoot = createMascotMenu();
     const dock = shadow.getElementById('dock');
     const statsPop = shadow.getElementById('statsPop');
     const statLikes = shadow.getElementById('statLikes');
@@ -4599,7 +4522,6 @@
       state.unmuteOnShow = unmute;
     }
     ensureTopSwitcher();
-    ensureSideRail();
     ensureFriendsSenderBadge();
     ensureBottomDock();
     refreshStageIfNeeded();
@@ -4747,7 +4669,6 @@
     ensureStageStyle();
     ensureDomObserver();
     ensureTopSwitcher();
-    ensureSideRail();
     ensureFriendsSenderBadge();
     ensureBottomDock();
     refreshStageIfNeeded();
@@ -4910,7 +4831,6 @@
       if (v && !state.hidden) applyMediaPrefs(v);
       applyThemeToDom();
       renderTopSwitcher();
-      syncSideRail();
       ensureFriendsSenderBadge();
       syncHudIcons();
     },
