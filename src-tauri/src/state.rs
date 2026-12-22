@@ -430,6 +430,20 @@ impl SharedState {
         self.snapshot()
     }
 
+    /// Shrinks the player into the floating mascot bubble. Playback state is kept exactly like
+    /// the boss key does, so clicking the bubble restores the same streams.
+    pub fn minimize_to_bubble(&self, app: &AppHandle) {
+        {
+            let mut st = self.lock_state();
+            if !st.overlay_visible {
+                return;
+            }
+            st.boss_hidden = true;
+            st.last_event = "bubble:minimize".to_string();
+        }
+        crate::overlay::minimize_to_bubble_sync(app);
+    }
+
     fn check_harness_foreground(st: &InnerState) -> Option<bool> {
         if !st.config.is_ai_mode() || !st.config.pin_to_harness {
             return Some(true);
@@ -590,6 +604,7 @@ impl SharedState {
             }
             st.last_event = "manual:hide".to_string();
         }
+        crate::bubble::take();
         if let Some(cfg) = persist_cfg {
             let _ = crate::config::save_config(app, &cfg);
         }
@@ -627,6 +642,7 @@ impl SharedState {
             }
             st.last_event = "manual:hide".to_string();
         }
+        crate::bubble::take();
         if let Some(cfg) = persist_cfg {
             let _ = crate::config::save_config(app, &cfg);
         }

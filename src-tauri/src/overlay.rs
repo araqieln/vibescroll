@@ -796,6 +796,9 @@ fn handle_internal_command(app: &AppHandle, source_pane: PaneId, nav_url: &Url) 
             "/hide-overlay" => {
                 shared.manual_hide_blocking(&handle);
             }
+            "/minimize" => {
+                shared.minimize_to_bubble(&handle);
+            }
             "/quit" => {
                 crate::quit_app(&handle);
             }
@@ -983,6 +986,7 @@ fn sync_js_flags_on_webview(
 pub fn broadcast_flags_to_all(app: &AppHandle) {
     let shared = app.state::<SharedState>();
     let cfg = shared.get_config();
+    crate::bubble::set_unread(cfg.friends_on() && app.state::<FriendsStore>().unread_count() > 0);
     let active_panes = shared.get_active_panes();
     for p in &active_panes {
         if let Some(wv) = get_pane_webview(app, *p) {
@@ -1793,6 +1797,12 @@ pub fn show_overlay_sync(app: &AppHandle, focus: bool) -> Result<(), String> {
         return Ok(());
     }
 
+    // Coming back from the bubble: start at its rectangle and grow into place
+    let bubble = crate::bubble::take().map(|(rect, _)| rect);
+    #[cfg(target_os = "windows")]
+    if let (Some(b), Ok(hwnd)) = (bubble, host.hwnd()) {
+        crate::win_focus::set_window_rect(hwnd.0 as isize, (b.x, b.y, b.size, b.size));
+    }
     let _ = host.unminimize();
     if let Err(e) = host.show() {
         shared.mark_show_finished();
@@ -1826,6 +1836,14 @@ pub fn show_overlay_sync(app: &AppHandle, focus: bool) -> Result<(), String> {
             );
             let _ = wv.eval(&resume_js);
         }
+    }
+    #[cfg(target_os = "windows")]
+    if let (Some(b), Ok(hwnd)) = (bubble, host.hwnd()) {
+        crate::win_focus::animate_window_rect(
+            hwnd.0 as isize,
+            (b.x, b.y, b.size, b.size),
+            (geom.x, geom.y, geom.width as i32, geom.height as i32),
+        );
     }
 
     shared.set_overlay_visible(true);
@@ -1873,6 +1891,89 @@ fn hide_overlay_internal(app: &AppHandle, clear_manual: bool) {
     shared.mark_show_finished();
     if clear_manual {
         shared.clear_manual_pin();
+    }
+}
+
+/// Where the bubble was last left, valid while the player still belongs to the same corner and monitor.
+static BUBBLE_SPOT: Mutex<Option<(i32, i32, Corner, String)>> = Mutex::new(None);
+
+/// Shrinks the player into the floating mascot bubble. Call through `SharedState::minimize_to_bubble`.
+pub fn minimize_to_bubble_sync(app: &AppHandle) {
+    let cfg = app.state::<SharedState>().get_config();
+    let mut spot = None;
+    if let Some(host) = app.get_window(OVERLAY_LABEL) {
+        let _guard = op_lock().lock().unwrap_or_else(|e| e.into_inner());
+        if let (Ok(pos), Ok(size)) = (host.outer_position(), host.outer_size()) {
+            let scale = host.scale_factor().unwrap_or(1.0);
+            let (w, h) = (size.width as i32, size.height as i32);
+            let side = (crate::bubble::DIAMETER * scale).round() as i32;
+            let remembered = BUBBLE_SPOT
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .clone()
+                .filter(|(_, _, corner, monitor)| *corner == cfg.corner && *monitor == cfg.monitor);
+            let (x, y) = match (remembered, cfg.corner) {
+                (Some((x, y, _, _)), _) => (x, y),
+                (None, Corner::BottomRight) => (pos.x + w - side, pos.y + h - side),
+                (None, Corner::BottomLeft) => (pos.x, pos.y + h - side),
+                (None, Corner::TopRight) => (pos.x + w - side, pos.y),
+                (None, Corner::TopLeft) => (pos.x, pos.y),
+            };
+            for p in PaneId::all() {
+                if let Some(wv) = get_pane_webview(app, p) {
+                    let _ = wv.eval("window.__VIBESCROLL__?.pauseAndMute();");
+                }
+            }
+            #[cfg(target_os = "windows")]
+            if let Ok(hwnd) = host.hwnd() {
+                crate::win_focus::animate_window_rect(
+                    hwnd.0 as isize,
+                    (pos.x, pos.y, w, h),
+                    (x, y, side, side),
+                );
+            }
+            spot = Some((x, y, scale));
+        }
+    }
+    hide_overlay_internal(app, false);
+    let unread = cfg.friends_on() && app.state::<FriendsStore>().unread_count() > 0;
+    let shown = spot.is_some_and(|(x, y, scale)| {
+        crate::bubble::show(app, x, y, scale, cfg.accent_hex(), unread)
+    });
+    if !shown {
+        // Never leave the user without a way back
+        let _ = app.state::<SharedState>().toggle_boss_hide(app);
+    }
+}
+
+/// Bubble click: reopen the player, in the corner the bubble was dragged to.
+pub fn restore_from_bubble(app: &AppHandle) {
+    let Some((rect, dragged)) = crate::bubble::peek() else {
+        return;
+    };
+    let shared = app.state::<SharedState>();
+    if dragged {
+        let (cx, cy) = (rect.x + rect.size / 2, rect.y + rect.size / 2);
+        if let Ok(Some(m)) = app.monitor_from_point(cx as f64, cy as f64) {
+            let corner = nearest_corner(MonitorArea::from(&m), cx, cy);
+            let name = m.name().cloned().unwrap_or_default();
+            *BUBBLE_SPOT.lock().unwrap_or_else(|e| e.into_inner()) =
+                Some((rect.x, rect.y, corner, name.clone()));
+            let _ = shared.mutate_config(app, |c| {
+                c.corner = corner;
+                c.monitor = name;
+            });
+        }
+    }
+    let _ = shared.toggle_boss_hide(app);
+}
+
+fn nearest_corner(mon: MonitorArea, x: i32, y: i32) -> Corner {
+    match (x < mon.x + mon.w / 2, y < mon.y + mon.h / 2) {
+        (true, true) => Corner::TopLeft,
+        (false, true) => Corner::TopRight,
+        (true, false) => Corner::BottomLeft,
+        (false, false) => Corner::BottomRight,
     }
 }
 
@@ -2066,6 +2167,10 @@ mod tests {
                     let ctx = format!("{mon:?} {corner:?} {panes} {g:?}");
                     assert!(g.x >= mon.x && g.x + g.width as i32 <= mon.x + mon.w, "{ctx}");
                     assert!(g.y >= mon.y && g.y + g.height as i32 <= mon.y + mon.h, "{ctx}");
+                    let center = (g.x + g.width as i32 / 2, g.y + g.height as i32 / 2);
+                    if panes == 1 {
+                        assert_eq!(nearest_corner(mon, center.0, center.1), corner, "{ctx}");
+                    }
                 }
             }
         }

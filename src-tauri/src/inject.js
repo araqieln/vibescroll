@@ -31,6 +31,9 @@
       backToVideo: 'Videoya dön',
       friendsTitle: 'Arkadaşlardan gelen DM videoları',
       markWatched: 'İzledim',
+      minimize: 'Küçült (yüzen simge)',
+      quit: 'Tamamen kapat',
+      quitConfirm: 'Kapatmak için tekrar bas',
     },
     en: {
       like: 'Like',
@@ -57,6 +60,9 @@
       backToVideo: 'Back to video',
       friendsTitle: 'Videos sent by friends via DM',
       markWatched: 'Watched',
+      minimize: 'Shrink to floating icon',
+      quit: 'Quit completely',
+      quitConfirm: 'Click again to quit',
     },
     de: {
       like: 'Gefällt mir',
@@ -83,6 +89,9 @@
       backToVideo: 'Zurück zum Video',
       friendsTitle: 'DM-Videos von Freunden',
       markWatched: 'Gesehen',
+      minimize: 'Zum schwebenden Symbol verkleinern',
+      quit: 'Ganz beenden',
+      quitConfirm: 'Zum Beenden erneut klicken',
     },
     ja: {
       like: 'いいね',
@@ -109,6 +118,9 @@
       backToVideo: '動画に戻る',
       friendsTitle: '友達からDMで届いた動画',
       markWatched: '視聴済み',
+      minimize: 'アイコンに縮小',
+      quit: '完全に終了',
+      quitConfirm: 'もう一度押すと終了',
     },
   };
 
@@ -120,7 +132,6 @@
     friendsMode: Boolean(init.friendsMode),
     friendsMeta: init.friendsMeta && typeof init.friendsMeta === 'object' ? init.friendsMeta : null,
     friendsUnread: typeof init.friendsUnread === 'number' ? init.friendsUnread : 0,
-    igDmLastSyncAt: 0,
     visiblePlatforms: Array.isArray(init.visiblePlatforms)
       ? init.visiblePlatforms
       : [
@@ -147,6 +158,7 @@
     language: typeof init.language === 'string' && HUD_I18N[init.language] ? init.language : 'tr',
     logoDataUri: typeof init.logoDataUri === 'string' ? init.logoDataUri : '',
     topPill: null,
+    railHost: null,
     splashVisible: false,
     splashShownAt: 0,
     splashFailsafeTimer: null,
@@ -341,7 +353,8 @@
       background: #0b0b0e !important;
       overflow: hidden !important;
     }
-    html.vs-boot-veil #vibescroll-hud-host {
+    html.vs-boot-veil #vibescroll-hud-host,
+    html.vs-dialog-open #vibescroll-rail-host {
       display: none !important;
     }
     html.vs-stage-active, html.vs-stage-active body {
@@ -891,6 +904,7 @@
     const loader = document.getElementById('vibescroll-loader');
     if (hudHost) keepNodes.add(hudHost);
     if (topHost) keepNodes.add(topHost);
+    if (state.railHost) keepNodes.add(state.railHost);
     if (splashHost) keepNodes.add(splashHost);
     if (friendsBadge) keepNodes.add(friendsBadge);
     if (backHost) keepNodes.add(backHost);
@@ -3048,94 +3062,113 @@
     card.append(avatarWrap, txt, watchedBtn);
   }
 
-  async function syncInstagramDms(force) {
-    if (hostKind() !== 'ig' || isAuthOrGatePage()) return;
-    const now = Date.now();
-    if (!force && now - state.igDmLastSyncAt < 25000) return;
-    state.igDmLastSyncAt = now;
-    try {
-      const csrfMatch = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
-      const csrf = csrfMatch ? decodeURIComponent(csrfMatch[1]) : '';
-      const headers = {
-        'X-IG-App-ID': '936619743392459',
-        'X-Requested-With': 'XMLHttpRequest',
-        'X-ASBD-ID': '129477',
-      };
-      if (csrf) headers['X-CSRFToken'] = csrf;
-
-      const res = await fetch(
-        '/api/v1/direct_v2/inbox/?visual_message_return_type=unseen&thread_message_limit=20&persistentBadging=true&limit=20',
-        {
-          credentials: 'include',
-          headers,
+  // Left edge: mascot (shrink to bubble), quit. Window-wide buttons only on the leftmost pane.
+  function ensureSideRail() {
+    if (!document.body || document.getElementById('vibescroll-rail-host')) return;
+    const host = document.createElement('div');
+    host.id = 'vibescroll-rail-host';
+    host.style.cssText =
+      'position:fixed;left:8px;top:50%;transform:translateY(-50%);z-index:2147483644;display:block';
+    const shadow = host.attachShadow({ mode: 'open' });
+    appendStyle(
+      shadow,
+      `
+        .rail {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 4px;
+          padding: 3px;
+          border-radius: 999px;
+          background: rgba(14, 14, 17, 0.5);
+          border: 1px solid rgba(255, 255, 255, 0.13);
+          opacity: 0.5;
+          transition: opacity 0.16s ease, background 0.16s ease;
         }
-      );
-      if (!res.ok) {
-        window.location.href = `https://vibescroll.internal/dm-diag?note=${encodeURIComponent(`ig:http_${res.status}`)}`;
+        .rail:hover, .rail:focus-within {
+          opacity: 1;
+          background: rgba(14, 14, 17, 0.92);
+        }
+        button {
+          all: unset;
+          box-sizing: border-box;
+          width: 28px;
+          height: 28px;
+          border-radius: 50%;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          color: #e4e4e7;
+          cursor: pointer;
+          transition: background 0.12s ease;
+        }
+        button:hover { background: rgba(255, 255, 255, 0.16); }
+        button:focus-visible { outline: 2px solid var(--vs-accent, #f472b6); }
+        button[hidden] { display: none; }
+        #miniBtn { border: 1.5px solid var(--vs-accent, #f472b6); overflow: hidden; }
+        #miniBtn img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        #quitBtn.armed { background: #ef4444; color: #ffffff; }
+        svg {
+          width: 15px;
+          height: 15px;
+          fill: none;
+          stroke: currentColor;
+          stroke-width: 2.1;
+          stroke-linecap: round;
+          stroke-linejoin: round;
+        }
+      `
+    );
+    const icon = (paths) =>
+      svgEl('svg', { viewBox: '0 0 24 24' }, paths.map((d) => svgEl('path', { d })));
+    const button = (id, child, onClick) => {
+      const btn = domEl('button', { id, type: 'button' }, [child]);
+      btn.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        ev.stopImmediatePropagation();
+        onClick(btn);
+      });
+      return btn;
+    };
+
+    const mini = button('miniBtn', domEl('img', { src: state.logoDataUri, alt: '' }), () => {
+      window.location.href = 'https://vibescroll.internal/minimize';
+    });
+    const quit = button('quitBtn', icon(['M18.4 6.6a9 9 0 1 1-12.8 0', 'M12 2v10']), (btn) => {
+      if (btn.classList.contains('armed')) {
+        window.location.href = 'https://vibescroll.internal/quit';
         return;
       }
-      const data = await res.json();
-      const myPk = String(data?.viewer?.pk || data?.viewer?.id || '');
-      const threads = data?.inbox?.threads || [];
-      const found = [];
-      const typeSet = new Set();
+      btn.classList.add('armed');
+      btn.title = tHud('quitConfirm');
+      setTimeout(() => {
+        btn.classList.remove('armed');
+        btn.title = tHud('quit');
+      }, 2500);
+    });
 
-      const extractReelUrl = (it) => {
-        if (it.clip?.clip?.code) return `https://www.instagram.com/reel/${it.clip.clip.code}/`;
-        if (it.media_share?.code && (it.media_share.media_type === 2 || it.media_share.product_type === 'clips')) {
-          return `https://www.instagram.com/reel/${it.media_share.code}/`;
-        }
-        if (it.reel_share?.media?.code) return `https://www.instagram.com/reel/${it.reel_share.media.code}/`;
-        if (it.felix_share?.video?.code) return `https://www.instagram.com/reel/${it.felix_share.video.code}/`;
-        const xmaList = [
-          ...(Array.isArray(it.xma_media_share) ? it.xma_media_share : []),
-          ...(Array.isArray(it.xma_reel_share) ? it.xma_reel_share : []),
-          ...(Array.isArray(it.xma_clip) ? it.xma_clip : []),
-        ];
-        for (const x of xmaList) {
-          const u = x?.target_url || x?.playable_url || x?.preview_url || '';
-          const m = String(u).match(/instagram\.com\/(?:reel|reels|p)\/([A-Za-z0-9_-]{5,})/);
-          if (m) return `https://www.instagram.com/reel/${m[1]}/`;
-        }
-        const raw = JSON.stringify(it);
-        const m = raw.match(/instagram\.com\\?\/(?:reel|reels)\\?\/([A-Za-z0-9_-]{5,})/);
-        if (m) return `https://www.instagram.com/reel/${m[1]}/`;
-        return '';
-      };
+    const rail = domEl('div', { class: 'rail' }, [mini, quit]);
+    rail.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+    shadow.appendChild(rail);
+    state.railHost = host;
+    document.body.appendChild(host);
+    syncSideRail();
+  }
 
-      for (const th of threads) {
-        const users = {};
-        for (const u of th.users || []) {
-          users[String(u.pk || u.id)] = u.username || u.full_name || 'friend';
-        }
-        for (const it of th.items || []) {
-          if (it.item_type) typeSet.add(String(it.item_type));
-          const senderId = String(it.user_id || '');
-          if (myPk && senderId === myPk) continue;
-          const sender = users[senderId] || th.thread_title || 'friend';
-          const url = extractReelUrl(it);
-          if (!url) continue;
-          const ts = Math.floor(Number(it.timestamp || 0) / 1000) || Date.now();
-          found.push({
-            id: String(it.item_id || url),
-            sender,
-            url,
-            ts,
-          });
-        }
-      }
-      const diag = `ig:ok/t=${threads.length}/f=${found.length}/types=${Array.from(typeSet).slice(0, 8).join(',')}`;
-      window.location.href = `https://vibescroll.internal/dm-diag?note=${encodeURIComponent(diag)}`;
-      let idx = 0;
-      const sendNext = () => {
-        if (idx >= found.length) return;
-        const x = found[idx++];
-        window.location.href = `https://vibescroll.internal/dm-ingest?p=instagram&id=${encodeURIComponent(x.id)}&sender=${encodeURIComponent(x.sender)}&url=${encodeURIComponent(x.url)}&ts=${encodeURIComponent(String(x.ts))}`;
-        setTimeout(sendNext, 28);
-      };
-      setTimeout(sendNext, 40);
-    } catch (e) {
-      window.location.href = `https://vibescroll.internal/dm-diag?note=${encodeURIComponent(`ig:err_${String(e?.name || 'ex')}`)}`;
+  function syncSideRail() {
+    const root = state.railHost?.shadowRoot;
+    if (!root) return;
+    state.railHost.style.setProperty('--vs-accent', state.accentHex);
+    const isLeftmost = (state.activePanes[0] || currentPlatformKey()) === currentPlatformKey();
+    for (const [id, key, windowWide] of [
+      ['miniBtn', 'minimize', true],
+      ['quitBtn', 'quit', true],
+    ]) {
+      const btn = root.getElementById(id);
+      btn.hidden = windowWide && !isLeftmost;
+      btn.title = tHud(key);
+      btn.setAttribute('aria-label', tHud(key));
     }
   }
 
@@ -4371,6 +4404,7 @@
       state.unmuteOnShow = unmute;
     }
     ensureTopSwitcher();
+    ensureSideRail();
     ensureFriendsSenderBadge();
     ensureBottomDock();
     refreshStageIfNeeded();
@@ -4518,6 +4552,7 @@
     ensureStageStyle();
     ensureDomObserver();
     ensureTopSwitcher();
+    ensureSideRail();
     ensureFriendsSenderBadge();
     ensureBottomDock();
     refreshStageIfNeeded();
@@ -4617,7 +4652,6 @@
     resumePlayback,
     showSplash,
     dismissSplash,
-    syncInstagramDms,
     nextVideo: () => navigateFeed(1),
     navigate: (dir) => navigateFeed(dir >= 0 ? 1 : -1),
     // Game Mode wheel: a video the user paused stays put, so scrolling in other apps is safe
@@ -4673,6 +4707,7 @@
       if (v && !state.hidden) applyMediaPrefs(v);
       applyThemeToDom();
       renderTopSwitcher();
+      syncSideRail();
       ensureFriendsSenderBadge();
       syncHudIcons();
     },

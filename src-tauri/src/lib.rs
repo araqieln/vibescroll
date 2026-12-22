@@ -1,3 +1,4 @@
+mod bubble;
 mod config;
 mod friends;
 mod gamepad;
@@ -285,6 +286,14 @@ async fn quit(app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
+async fn minimize_player(app: AppHandle, state: State<'_, SharedState>) -> Result<(), String> {
+    let shared = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || shared.minimize_to_bubble(&app))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 async fn next_video(app: AppHandle) -> Result<(), String> {
     next_video_async(&app);
     Ok(())
@@ -487,6 +496,7 @@ pub fn run() {
             list_monitors,
             capture_gamepad_button,
             create_shortcuts,
+            minimize_player,
             quit,
             get_friends_status,
             refresh_friends_feed,

@@ -185,6 +185,22 @@
         border-color: #363642;
         color: #ffffff;
       }
+      .mini {
+        all: unset;
+        position: fixed;
+        left: 8px;
+        top: 50%;
+        width: 30px;
+        height: 30px;
+        margin-top: -15px;
+        border-radius: 50%;
+        border: 1.5px solid #22c55e;
+        overflow: hidden;
+        cursor: pointer;
+        opacity: 0.6;
+      }
+      .mini:hover, .mini:focus-visible { opacity: 1; }
+      .mini img { width: 100%; height: 100%; display: block; }
       .spin {
         animation: vs-spin 1.1s linear infinite;
       }
@@ -196,6 +212,7 @@
   </head>
   <body>
     <div class="top-pill" id="topPill"></div>
+    <button class="mini" id="btnMini" type="button"><img src="logo.png" alt="" /></button>
     <main class="stage">
       <div class="card">
         <div class="mark" id="markBox">
@@ -228,6 +245,7 @@
           syncSub: 'Son sohbetler kontrol ediliyor…',
           refresh: 'Yenile',
           replay: 'Tekrar izle',
+          minimize: 'Küçült',
         },
         en: {
           done: 'All caught up',
@@ -238,6 +256,7 @@
           syncSub: 'Scanning recent chats…',
           refresh: 'Refresh',
           replay: 'Replay all',
+          minimize: 'Shrink',
         },
         de: {
           done: 'Alles gesehen',
@@ -248,6 +267,7 @@
           syncSub: 'Letzte Chats werden geprüft…',
           refresh: 'Aktualisieren',
           replay: 'Nochmal',
+          minimize: 'Verkleinern',
         },
         ja: {
           done: 'すべて視聴済み',
@@ -258,6 +278,7 @@
           syncSub: 'チャットを確認しています…',
           refresh: '更新',
           replay: 'もう一度見る',
+          minimize: '縮小',
         },
       };
 
@@ -325,6 +346,9 @@
           }
 
           document.getElementById('btnRefresh').textContent = d.refresh;
+          const mini = document.getElementById('btnMini');
+          mini.title = d.minimize;
+          mini.setAttribute('aria-label', d.minimize);
           const replayBtn = document.getElementById('btnReplay');
           replayBtn.textContent = d.replay;
           replayBtn.style.display = totalAll > 0 ? '' : 'none';
@@ -337,6 +361,8 @@
         else window.location.href = 'https://vibescroll.internal/friends-refresh';
         render();
       });
+
+      document.getElementById('btnMini').addEventListener('click', () => invoke()?.('minimize_player'));
 
       document.getElementById('btnReplay').addEventListener('click', async () => {
         const inv = invoke();
