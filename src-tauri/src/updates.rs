@@ -47,15 +47,20 @@ pub async fn check(app: &AppHandle) -> Result<(), String> {
     if !installed_by_setup() {
         return Ok(());
     }
-    let found = app
+    let answer = app
         .updater_builder()
         .installer_arg(UPDATED_ARG)
         .timeout(Duration::from_secs(20))
         .build()
         .map_err(|e| e.to_string())?
         .check()
-        .await
-        .map_err(|e| e.to_string())?;
+        .await;
+    let found = match answer {
+        Ok(found) => found,
+        // GitHub answered, but there is no release to update to
+        Err(tauri_plugin_updater::Error::ReleaseNotFound) => None,
+        Err(e) => return Err(e.to_string()),
+    };
     *slot(app) = found;
     crate::overlay::broadcast_flags_to_all(app);
     Ok(())
