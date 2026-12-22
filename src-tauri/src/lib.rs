@@ -233,6 +233,58 @@ async fn capture_gamepad_button() -> Result<Option<String>, String> {
 }
 
 #[tauri::command]
+async fn create_shortcuts() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(write_shortcuts)
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Desktop and Start Menu shortcuts to the running exe.
+#[cfg(target_os = "windows")]
+fn write_shortcuts() -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    // The path travels in an environment variable so no quoting rules apply to it
+    const SCRIPT: &str = "$ErrorActionPreference='Stop'; $s=New-Object -ComObject WScript.Shell; \
+        foreach($d in 'Desktop','Programs'){ \
+        $l=$s.CreateShortcut((Join-Path ([Environment]::GetFolderPath($d)) 'VibeScroll.lnk')); \
+        $l.TargetPath=$env:VIBESCROLL_EXE; $l.WorkingDirectory=Split-Path $env:VIBESCROLL_EXE; $l.Save() }";
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let out = std::process::Command::new("powershell.exe")
+        .args(["-NoProfile", "-NonInteractive", "-Command", SCRIPT])
+        .env("VIBESCROLL_EXE", exe)
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .map_err(|e| e.to_string())?;
+    if out.status.success() {
+        Ok(())
+    } else {
+        Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn write_shortcuts() -> Result<(), String> {
+    Err("Only supported on Windows".to_string())
+}
+
+/// Full exit. Leaves a marker so AI harness hooks do not start VibeScroll again until the user does.
+pub(crate) fn quit_app(app: &AppHandle) {
+    let _ = std::fs::write(config::quit_marker_path(app), b"");
+    let handle = app.clone();
+    thread::spawn(move || {
+        hide_overlay_sync(&handle);
+        handle.exit(0);
+    });
+}
+
+#[tauri::command]
+async fn quit(app: AppHandle) -> Result<(), String> {
+    quit_app(&app);
+    Ok(())
+}
+
+#[tauri::command]
 async fn next_video(app: AppHandle) -> Result<(), String> {
     next_video_async(&app);
     Ok(())
@@ -327,12 +379,7 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
                     next_video_async(app);
                 }
                 "open_settings" => show_settings_window(app),
-                "quit" => {
-                    thread::spawn(move || {
-                        hide_overlay_sync(&handle);
-                        handle.exit(0);
-                    });
-                }
+                "quit" => quit_app(app),
                 _ => {}
             }
         })
@@ -366,11 +413,17 @@ pub fn run() {
     tauri::Builder::default()
         .setup(move |app| {
             let cfg = load_config(app.handle());
+            let quit_marker = config::quit_marker_path(app.handle());
+            if initial_busy.is_none() {
+                let _ = std::fs::remove_file(&quit_marker);
+            } else if quit_marker.exists() || !cfg.is_ai_mode() {
+                // A harness hook started us, but the user quit on purpose or does not use AI mode
+                std::process::exit(0);
+            }
             let port = cfg.port;
             let initial_hotkey = cfg.hotkey.clone();
             let initial_game_mode = cfg.game_mode;
             let onboarded = cfg.onboarded;
-            let ai_mode = cfg.is_ai_mode();
             let shared = SharedState::new(cfg);
             let friends_store = FriendsStore::new(app.handle());
 
@@ -397,16 +450,12 @@ pub fn run() {
                 // First run: open Settings onboarding so user connects YouTube / Instagram / TikTok first
                 show_settings_window(app.handle());
             } else if let Some(sid) = initial_busy.clone() {
-                if ai_mode {
-                    let session = if sid.is_empty() {
-                        "default".to_string()
-                    } else {
-                        sid
-                    };
-                    shared.mark_busy_immediate(app.handle(), session);
+                let session = if sid.is_empty() {
+                    "default".to_string()
                 } else {
-                    // AI mode is off: ignore cold hook trigger and stay quiet in tray
-                }
+                    sid
+                };
+                shared.mark_busy_immediate(app.handle(), session);
             } else if open_settings_on_start {
                 show_settings_window(app.handle());
             } else {
@@ -437,6 +486,8 @@ pub fn run() {
             next_video,
             list_monitors,
             capture_gamepad_button,
+            create_shortcuts,
+            quit,
             get_friends_status,
             refresh_friends_feed,
             friends_replay_all,

@@ -796,6 +796,9 @@ fn handle_internal_command(app: &AppHandle, source_pane: PaneId, nav_url: &Url) 
             "/hide-overlay" => {
                 shared.manual_hide_blocking(&handle);
             }
+            "/quit" => {
+                crate::quit_app(&handle);
+            }
             "/set-auto-scroll" => {
                 let enabled = q_param("enabled")
                     .map(|v| v == "1" || v == "true")

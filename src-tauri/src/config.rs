@@ -340,6 +340,11 @@ pub fn config_path(app: &AppHandle) -> PathBuf {
     dir.join("config.json")
 }
 
+/// Present after an explicit Quit so AI harness hooks do not start VibeScroll again.
+pub fn quit_marker_path(app: &AppHandle) -> PathBuf {
+    config_path(app).with_file_name("quit.flag")
+}
+
 pub fn webview_profile_dir(app: &AppHandle) -> PathBuf {
     let dir = app
         .path()

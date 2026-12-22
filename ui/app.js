@@ -79,6 +79,10 @@ const I18N = {
     gamepadPress: 'Kolda bir tuşa bas…',
     gamepadNone: 'Kol tuşu algılanmadı',
     gamepadButton: 'Tuş',
+    makeShortcuts: 'Masaüstüne ve Başlat menüsüne kısayol ekle',
+    shortcutsDone: 'Kısayollar eklendi',
+    quitApp: 'Tamamen kapat',
+    quitConfirm: 'Emin misin?',
     optAiMode: 'AI Coding Harness Modu (Opsiyonel)',
     optAiModeSub:
       'Açarsan VibeScroll yalnız Claude Code / OpenCode / Codex düşünürken otomatik açılır, cevap bitince kapanır.',
@@ -195,6 +199,10 @@ const I18N = {
     gamepadPress: 'Press a controller button…',
     gamepadNone: 'No controller button detected',
     gamepadButton: 'Button',
+    makeShortcuts: 'Add Desktop and Start Menu shortcuts',
+    shortcutsDone: 'Shortcuts added',
+    quitApp: 'Quit completely',
+    quitConfirm: 'Are you sure?',
     optAiMode: 'AI Coding Harness Mode (Optional)',
     optAiModeSub:
       'When enabled, VibeScroll pops up automatically while Claude Code / OpenCode / Codex thinks and hides when it replies.',
@@ -311,6 +319,10 @@ const I18N = {
     gamepadPress: 'Controllertaste drücken…',
     gamepadNone: 'Keine Controllertaste erkannt',
     gamepadButton: 'Taste',
+    makeShortcuts: 'Verknüpfungen auf Desktop und im Startmenü anlegen',
+    shortcutsDone: 'Verknüpfungen angelegt',
+    quitApp: 'Ganz beenden',
+    quitConfirm: 'Sicher?',
     optAiMode: 'KI-Coding-Harness-Modus (Optional)',
     optAiModeSub:
       'Öffnet VibeScroll automatisch während Claude Code / OpenCode / Codex arbeitet und blendet bei Antwort aus.',
@@ -426,6 +438,10 @@ const I18N = {
     gamepadPress: 'コントローラーのボタンを押してください…',
     gamepadNone: 'ボタンが検出されませんでした',
     gamepadButton: 'ボタン',
+    makeShortcuts: 'デスクトップとスタートメニューにショートカットを追加',
+    shortcutsDone: 'ショートカットを追加しました',
+    quitApp: '完全に終了',
+    quitConfirm: '本当に終了しますか？',
     optAiMode: 'AIコーディング連動モード（任意）',
     optAiModeSub: 'オンにすると Claude Code / OpenCode / Codex の思考中だけ自動表示されます。',
     optAlwaysOpen: '常に表示する（ロック解除）',
@@ -512,6 +528,8 @@ const els = {
   gamepadEnabled: document.getElementById('gamepadEnabled'),
   gamepadRow: document.getElementById('gamepadRow'),
   gamepadRecorder: document.getElementById('gamepadRecorder'),
+  btnShortcuts: document.getElementById('btnShortcuts'),
+  btnQuit: document.getElementById('btnQuit'),
   langSelect: document.getElementById('langSelect'),
   surfaceBtns: document.querySelectorAll('#surfaceGroup .surf-pill'),
   accentBtns: document.querySelectorAll('#accentGroup .swatch'),
@@ -1075,6 +1093,31 @@ els.gamepadRecorder.addEventListener('click', async () => {
     setFooter(dict().gamepadNone, 'error');
   }
   renderGamepadBox();
+});
+
+els.btnShortcuts.addEventListener('click', async () => {
+  // `call` returns null both for success and for a reported error, so the error text must survive
+  try {
+    await getInvoke()('create_shortcuts');
+    setFooter(dict().shortcutsDone, 'ok');
+  } catch (err) {
+    setFooter(String(err), 'error');
+  }
+});
+
+let quitArmed = null;
+els.btnQuit.addEventListener('click', () => {
+  if (quitArmed) {
+    call('quit');
+    return;
+  }
+  els.btnQuit.textContent = dict().quitConfirm;
+  els.btnQuit.classList.add('armed');
+  quitArmed = setTimeout(() => {
+    quitArmed = null;
+    els.btnQuit.textContent = dict().quitApp;
+    els.btnQuit.classList.remove('armed');
+  }, 2500);
 });
 
 // Hotkey Recorder

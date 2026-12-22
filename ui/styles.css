@@ -1158,3 +1158,8 @@ select {
   color: var(--ink);
 }
 
+.btn-quit.armed {
+  background: #ef4444;
+  border-color: #ef4444;
+  color: #fff;
+}
