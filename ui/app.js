@@ -19,94 +19,105 @@ const I18N = {
     btnReconnect: 'Tekrar Giriş',
     btnUseGuest: 'Hesapsız Ekle',
     btnRemove: 'Çıkar',
-    statusConnected: 'Bağlı ✓',
+    statusConnected: 'Bağlı',
     statusNotConnected: 'Bağlı değil',
-    openPlayer: 'Oynatıcıyı Aç',
-    openWatch: 'İzlemeye Aç',
-    focusWatch: 'Öne Getir',
+    openWatch: 'Oynatıcıyı aç',
+    focusWatch: 'Öne getir',
     btnHide: 'Gizle',
-    tabPlayer: 'İzleme',
-    tabAppearance: 'Görünüm',
-    tabAiMode: 'AI Modu',
-    modeFree: 'Serbest',
-    modeAi: 'AI Modu',
-    overlaySize: 'Sabit Boyut',
-    platformsTitle: 'Platformlar & Sıralama',
-    platformsHint: 'Üst çubuk sırası · hover ile + çoklu izle',
-    hotkeyTitle: 'Gizle / Göster Kısayolu',
-    hotkeySub: 'Oyun veya başka uygulamadayken anında gizler / geri getirir',
+    tabPlayer: 'Oynatıcı',
+    tabAiMode: 'AI modu',
+    overlaySize: 'Boyut',
+    platformsTitle: 'Platformlar',
+    platformsHint: 'Üst çubukta bu sırayla görünür.',
+    hotkeyTitle: 'Gizle / göster kısayolu',
+    hotkeySub: 'Oyunda ve başka uygulamalarda da çalışır',
     hotkeyPress: 'Tuşlara bas…',
     hotkeyNone: 'Atanmadı',
     btnClear: 'Temizle',
-    defaultVolume: 'Ses düzeyi',
-    optGameMode: 'Oyun Modu (global tekerlek kontrolü)',
-    optGameModeSub: 'Tekerlek her yerde videoyu kaydırır; videoyu durdurunca kaydırma da durur',
-    optAlwaysOnTop: 'Her zaman üstte (oyun & uygulama üstü)',
-    optAlwaysOnTopSub: 'Borderless oyunların ve pencerelerin önünde kalır',
+    defaultVolume: 'Ses',
+    optGameMode: 'Oyun modu',
+    optGameModeSub: 'Fare tekerleği her yerde videoyu kaydırır; video duruyorsa kaydırmaz',
+    optAlwaysOnTop: 'Her zaman üstte',
+    optAlwaysOnTopSub: 'Çerçevesiz modda çalışan oyunların da önünde kalır',
     optAutoScroll: 'Otomatik kaydır',
-    optAutoScrollSub: 'Video bitince sıradakine kendiliğinden geç',
+    optAutoScrollSub: 'Video bitince sıradakine geçer',
     optUnmute: 'Açılınca sesi aç',
-    optUnmuteSub: 'Gizlenince tüm akışları anında susturur ve durdurur',
-    optFrameless: 'Çerçevesiz pencere',
-    optFramelessSub: 'Sabit boyutlu, başlık çubuksuz temiz görünüm',
+    optUnmuteSub: 'Gizlenince ses her zaman kapanır',
+    optFrameless: 'Çerçevesiz',
+    optFramelessSub: 'Başlık çubuğunu gizler',
     language: 'Dil',
-    surfaceTheme: 'Yüzey',
+    surfaceTheme: 'Tema',
     surfDark: 'Koyu',
     surfMidnight: 'Gece',
     surfLight: 'Açık',
-    accentColor: 'Tema rengi',
-    multiTipTitle: 'Çoklu Ekran & Ses',
-    multiTipBody:
-      'Üstteki platform sekmesinin üzerine gelip + simgesine basarak aynı anda 2 veya 3 platform izleyebilirsin. Her ekran bağımsız akar ve kendi hoparlöründen sesini ayrı ayrı açıp kapatabilirsin.',
-    reopenOnboarding: 'Hesap Bağlama Sihirbazını Aç',
-    screenTitle: 'Ekran',
-    screenHint: 'Oynatıcının açılacağı monitör',
+    accentColor: 'Vurgu rengi',
+    reopenOnboarding: 'Kurulum sihirbazı',
     screenName: 'Ekran',
     screenMain: 'ana',
     perfTitle: 'Performans',
     perfSaver: 'Tasarruf',
     perfFull: 'Tam',
-    perfSaverSub: 'Yalnız seçtiğin platform yüklenir. Çoklu izleme ve Arkadaşlar kapalıdır; en az RAM budur.',
-    perfFullSub: 'Son platform 45 sn hazır bekler, sekmeler arası geçiş anında olur.',
-    optMulti: 'Aynı anda birden fazla platform',
-    optMultiSub: 'Her ek platform yaklaşık 300–450 MB RAM kullanır',
+    perfSaverSub: 'Yalnız izlediğin platform yüklenir; en az RAM.',
+    perfFullSub: 'Son platform 45 sn hazır bekler, geçiş anında olur.',
+    optMulti: 'Yan yana izleme',
+    optMultiSub: 'Üst çubukta bir platformun üzerine gelip + işaretine bas. Her biri 300–450 MB RAM ekler.',
     optFriends: 'Arkadaşlar sekmesi',
-    optFriendsSub: 'Instagram’dan gelen yeni videoları kendiliğinden kontrol eder, kırmızı bildirim gösterir',
-    optGamepad: 'Oyun kolu ile kontrol',
-    optGamepadSub: 'Tuşa bas: sonraki video · basılı tut: önceki video',
+    optFriendsSub: 'Instagram’dan yeni video gelince kırmızı bildirim gösterir',
+    optGamepad: 'Kolla kaydır',
+    optGamepadSub: 'Kısa basış sonraki, basılı tutma önceki video',
     gamepadHint: 'Oyunda kullanmadığın bir tuş seç; tuş oyuna da gider.',
     gamepadAssign: 'Tuş ata',
     gamepadPress: 'Kolda bir tuşa bas…',
     gamepadNone: 'Kol tuşu algılanmadı',
     gamepadButton: 'Tuş',
-    makeShortcuts: 'Masaüstüne ve Başlat menüsüne kısayol ekle',
+    makeShortcuts: 'Kısayol',
     shortcutsDone: 'Kısayollar eklendi',
     quitApp: 'Tamamen kapat',
     quitConfirm: 'Emin misin?',
-    optAiMode: 'AI Coding Harness Modu (Opsiyonel)',
-    optAiModeSub:
-      'Açarsan VibeScroll yalnız Claude Code / OpenCode / Codex düşünürken otomatik açılır, cevap bitince kapanır.',
-    optAlwaysOpen: 'Her zaman açık tut (kilit açık)',
-    optAlwaysOpenSub: 'Kapatınca kilitlenir: yalnız AI çalışırken açılır',
-    optPinHarness: 'Harness penceresine sabitle',
-    optPinHarnessSub: 'Başka uygulamaya geçince otomatik gizlenir',
+    optAiMode: 'AI çalışırken otomatik aç',
+    optAiModeSub: 'Claude Code, OpenCode, Codex ya da Antigravity düşünürken açılır, cevap gelince kapanır',
+    optAlwaysOpen: 'Her zaman açık tut',
+    optAlwaysOpenSub: 'Kapalıyken yalnız AI çalışırken açılır',
+    optPinHarness: 'AI penceresine sabitle',
+    optPinHarnessSub: 'Başka uygulamaya geçince gizlenir',
     waitBefore: 'Açılma gecikmesi',
     testSignal: 'Test sinyali',
     pinnedTo: 'Sabitli pencere',
     activeSessions: 'Aktif oturum',
     lastEvent: 'Son olay',
-    installHooks: 'Hook kurulumu',
+    installHooks: 'Kurulum komutları',
     copy: 'Kopyala',
     copied: 'Kopyalandı',
-    ready: 'Hazır',
     applied: 'Kaydedildi',
     loginOpened: 'Giriş penceresi açıldı — giriş yapınca otomatik bağlanır',
     connectedToast: (name) => `${name} bağlandı ✓`,
-    hideTip: 'Gizle / Göster',
+    hideTip: 'Üst çubukta göster',
     moveUp: 'Yukarı taşı',
     moveDown: 'Aşağı taşı',
     none: 'yok',
-    widthSuffix: (p) => `%${p}`,
+    tabPlatforms: 'Platformlar',
+    tabControls: 'Kontroller',
+    tabGeneral: 'Genel',
+    grpPosition: 'Konum ve boyut',
+    positionHint: 'Oynatıcının duracağı köşeye tıkla.',
+    grpPlayback: 'Oynatma',
+    grpWindow: 'Pencere',
+    grpKeyboard: 'Klavye ve fare',
+    grpGamepad: 'Oyun kolu',
+    grpBehavior: 'Davranış',
+    grpConnection: 'Bağlantı',
+    grpLook: 'Görünüm',
+    grpApp: 'Uygulama',
+    perfMode: 'Bellek kullanımı',
+    gamepadKey: 'Atanan tuş',
+    makeShortcutsSub: 'Masaüstüne ve Başlat menüsüne simge koyar',
+    btnAdd: 'Ekle',
+    btnOpen: 'Aç',
+    reopenOnboardingSub: 'Hesapları ilk açılıştaki gibi yeniden bağla',
+    testSignalSub: 'AI başlamış ya da bitmiş gibi dener',
+    simBusy: 'Başladı',
+    simIdle: 'Bitti',
+    localAddress: 'Yerel adres',
     corners: {
       'bottom-right': 'Sağ alt',
       'bottom-left': 'Sol alt',
@@ -139,94 +150,105 @@ const I18N = {
     btnReconnect: 'Sign In Again',
     btnUseGuest: 'Add Without Account',
     btnRemove: 'Disconnect',
-    statusConnected: 'Connected ✓',
+    statusConnected: 'Connected',
     statusNotConnected: 'Not connected',
-    openPlayer: 'Open Player',
-    openWatch: 'Open Player',
-    focusWatch: 'Focus Player',
+    openWatch: 'Open player',
+    focusWatch: 'Bring to front',
     btnHide: 'Hide',
     tabPlayer: 'Player',
-    tabAppearance: 'Appearance',
-    tabAiMode: 'AI Mode',
-    modeFree: 'Free',
-    modeAi: 'AI Mode',
-    overlaySize: 'Fixed Size',
-    platformsTitle: 'Platforms & Order',
-    platformsHint: 'Top bar order · hover + for multi-stream',
-    hotkeyTitle: 'Hide / Show Shortcut',
-    hotkeySub: 'Instantly hides/mutes or restores from any app or game',
+    tabAiMode: 'AI mode',
+    overlaySize: 'Size',
+    platformsTitle: 'Platforms',
+    platformsHint: 'The top bar shows them in this order.',
+    hotkeyTitle: 'Hide / show shortcut',
+    hotkeySub: 'Works inside games and other apps too',
     hotkeyPress: 'Press keys…',
     hotkeyNone: 'Not set',
     btnClear: 'Clear',
     defaultVolume: 'Volume',
-    optGameMode: 'Game Mode (global scroll wheel)',
-    optGameModeSub: 'The wheel scrolls videos from anywhere; pausing the video stops it too',
-    optAlwaysOnTop: 'Always on top (over games & apps)',
-    optAlwaysOnTopSub: 'Stays above borderless games and normal windows',
+    optGameMode: 'Game mode',
+    optGameModeSub: 'The mouse wheel scrolls videos from anywhere, except while the video is paused',
+    optAlwaysOnTop: 'Always on top',
+    optAlwaysOnTopSub: 'Also stays above games running in borderless mode',
     optAutoScroll: 'Auto-scroll',
-    optAutoScrollSub: 'Advance automatically when a video finishes',
+    optAutoScrollSub: 'Moves on when a video ends',
     optUnmute: 'Unmute when shown',
-    optUnmuteSub: 'Immediately mutes and pauses all streams when hidden',
-    optFrameless: 'Frameless window',
-    optFramelessSub: 'Fixed-resolution borderless player look',
+    optUnmuteSub: 'Hiding always mutes the sound',
+    optFrameless: 'Frameless',
+    optFramelessSub: 'Hides the title bar',
     language: 'Language',
-    surfaceTheme: 'Surface',
+    surfaceTheme: 'Theme',
     surfDark: 'Obsidian',
     surfMidnight: 'Midnight',
     surfLight: 'Paper',
     accentColor: 'Accent color',
-    multiTipTitle: 'Multi-Stream & Audio',
-    multiTipBody:
-      'Hover any inactive tab in the top bar and click + to open 2 or 3 platforms side-by-side. Each stream scrolls independently with its own volume/mute control.',
-    reopenOnboarding: 'Open Account Setup Wizard',
-    screenTitle: 'Screen',
-    screenHint: 'Monitor the player opens on',
+    reopenOnboarding: 'Setup wizard',
     screenName: 'Screen',
     screenMain: 'main',
     perfTitle: 'Performance',
     perfSaver: 'Saver',
     perfFull: 'Full',
-    perfSaverSub: 'Loads only the platform you pick. Split view and Friends are off; this uses the least RAM.',
-    perfFullSub: 'The last platform stays ready for 45 s, so switching tabs is instant.',
-    optMulti: 'Several platforms at once',
-    optMultiSub: 'Each extra platform uses about 300–450 MB of RAM',
+    perfSaverSub: 'Loads only the platform you are watching; least RAM.',
+    perfFullSub: 'The last platform stays ready for 45 s, so switching is instant.',
+    optMulti: 'Side-by-side viewing',
+    optMultiSub: 'Hover a platform in the top bar and press +. Each one adds 300–450 MB of RAM.',
     optFriends: 'Friends tab',
-    optFriendsSub: 'Checks Instagram for new videos on its own and shows a red badge',
-    optGamepad: 'Game controller',
-    optGamepadSub: 'Press: next video · hold: previous video',
+    optFriendsSub: 'Shows a red badge when a new video arrives on Instagram',
+    optGamepad: 'Scroll with a controller',
+    optGamepadSub: 'Short press for the next video, hold for the previous one',
     gamepadHint: 'Pick a button your game does not use; the game receives it too.',
     gamepadAssign: 'Assign button',
     gamepadPress: 'Press a controller button…',
     gamepadNone: 'No controller button detected',
     gamepadButton: 'Button',
-    makeShortcuts: 'Add Desktop and Start Menu shortcuts',
+    makeShortcuts: 'Shortcuts',
     shortcutsDone: 'Shortcuts added',
     quitApp: 'Quit completely',
     quitConfirm: 'Are you sure?',
-    optAiMode: 'AI Coding Harness Mode (Optional)',
-    optAiModeSub:
-      'When enabled, VibeScroll pops up automatically while Claude Code / OpenCode / Codex thinks and hides when it replies.',
-    optAlwaysOpen: 'Keep always open (unlocked)',
-    optAlwaysOpenSub: 'Turn off to lock: opens only while your AI model works',
-    optPinHarness: 'Pin to harness window',
-    optPinHarnessSub: 'Auto-hide when switching to another app',
+    optAiMode: 'Open while AI is working',
+    optAiModeSub: 'Opens while Claude Code, OpenCode, Codex or Antigravity is thinking and closes when it replies',
+    optAlwaysOpen: 'Keep open at all times',
+    optAlwaysOpenSub: 'When off, it opens only while AI is working',
+    optPinHarness: 'Pin to the AI window',
+    optPinHarnessSub: 'Hides when you switch to another app',
     waitBefore: 'Pop-up delay',
     testSignal: 'Test signal',
     pinnedTo: 'Pinned window',
     activeSessions: 'Active sessions',
     lastEvent: 'Last event',
-    installHooks: 'Install harness hooks',
+    installHooks: 'Setup commands',
     copy: 'Copy',
     copied: 'Copied',
-    ready: 'Ready',
     applied: 'Saved',
     loginOpened: 'Login window opened — connects automatically after sign-in',
     connectedToast: (name) => `${name} connected ✓`,
-    hideTip: 'Show / Hide',
+    hideTip: 'Show in the top bar',
     moveUp: 'Move up',
     moveDown: 'Move down',
     none: 'none',
-    widthSuffix: (p) => `${p}%`,
+    tabPlatforms: 'Platforms',
+    tabControls: 'Controls',
+    tabGeneral: 'General',
+    grpPosition: 'Position and size',
+    positionHint: 'Click the corner where the player should sit.',
+    grpPlayback: 'Playback',
+    grpWindow: 'Window',
+    grpKeyboard: 'Keyboard and mouse',
+    grpGamepad: 'Controller',
+    grpBehavior: 'Behavior',
+    grpConnection: 'Connection',
+    grpLook: 'Appearance',
+    grpApp: 'App',
+    perfMode: 'Memory use',
+    gamepadKey: 'Assigned button',
+    makeShortcutsSub: 'Puts an icon on the Desktop and in the Start Menu',
+    btnAdd: 'Add',
+    btnOpen: 'Open',
+    reopenOnboardingSub: 'Connect your accounts again as on first launch',
+    testSignalSub: 'Acts as if AI had started or finished',
+    simBusy: 'Started',
+    simIdle: 'Finished',
+    localAddress: 'Local address',
     corners: {
       'bottom-right': 'Bottom right',
       'bottom-left': 'Bottom left',
@@ -259,94 +281,105 @@ const I18N = {
     btnReconnect: 'Neu anmelden',
     btnUseGuest: 'Ohne Konto',
     btnRemove: 'Trennen',
-    statusConnected: 'Verbunden ✓',
+    statusConnected: 'Verbunden',
     statusNotConnected: 'Nicht verbunden',
-    openPlayer: 'Player öffnen',
     openWatch: 'Player öffnen',
-    focusWatch: 'Nach vorn',
+    focusWatch: 'Nach vorn holen',
     btnHide: 'Ausblenden',
     tabPlayer: 'Player',
-    tabAppearance: 'Design',
     tabAiMode: 'KI-Modus',
-    modeFree: 'Frei',
-    modeAi: 'KI-Modus',
-    overlaySize: 'Feste Größe',
-    platformsTitle: 'Plattformen & Reihenfolge',
-    platformsHint: 'Tab-Reihenfolge · + für Multi-Stream',
-    hotkeyTitle: 'Ausblenden-Tastenkürzel',
-    hotkeySub: 'Blendet auch in Spielen sofort aus oder wieder ein',
+    overlaySize: 'Größe',
+    platformsTitle: 'Plattformen',
+    platformsHint: 'In dieser Reihenfolge in der oberen Leiste.',
+    hotkeyTitle: 'Tastenkürzel zum Ausblenden',
+    hotkeySub: 'Funktioniert auch in Spielen und anderen Apps',
     hotkeyPress: 'Tasten drücken…',
     hotkeyNone: 'Nicht gesetzt',
     btnClear: 'Löschen',
     defaultVolume: 'Lautstärke',
-    optGameMode: 'Spielmodus (globales Mausrad)',
-    optGameModeSub: 'Das Mausrad steuert Videos überall; pausierst du das Video, stoppt auch das Scrollen',
-    optAlwaysOnTop: 'Immer im Vordergrund (über Spielen)',
-    optAlwaysOnTopSub: 'Bleibt über Borderless-Spielen und Fenstern',
+    optGameMode: 'Spielmodus',
+    optGameModeSub: 'Das Mausrad blättert überall durch Videos, außer wenn das Video pausiert ist',
+    optAlwaysOnTop: 'Immer im Vordergrund',
+    optAlwaysOnTopSub: 'Bleibt auch vor randlosen Spielen',
     optAutoScroll: 'Auto-Scroll',
-    optAutoScrollSub: 'Nach Videoende automatisch weiterschalten',
+    optAutoScrollSub: 'Springt nach dem Videoende weiter',
     optUnmute: 'Beim Öffnen Ton an',
-    optUnmuteSub: 'Stummt und pausiert alle Streams beim Ausblenden',
-    optFrameless: 'Rahmenloses Fenster',
-    optFramelessSub: 'Feste Auflösung ohne Titelleiste',
+    optUnmuteSub: 'Beim Ausblenden geht der Ton immer aus',
+    optFrameless: 'Rahmenlos',
+    optFramelessSub: 'Blendet die Titelleiste aus',
     language: 'Sprache',
-    surfaceTheme: 'Oberfläche',
+    surfaceTheme: 'Design',
     surfDark: 'Dunkel',
     surfMidnight: 'Nacht',
     surfLight: 'Hell',
     accentColor: 'Akzentfarbe',
-    multiTipTitle: 'Multi-Stream & Ton',
-    multiTipBody:
-      'Klicke beim Hovern auf + neben einer Plattform, um bis zu 3 Streams nebeneinander zu öffnen. Jeder Stream läuft unabhängig mit eigener Lautstärkeregelung.',
-    reopenOnboarding: 'Konto-Assistent öffnen',
-    screenTitle: 'Bildschirm',
-    screenHint: 'Monitor, auf dem der Player öffnet',
+    reopenOnboarding: 'Einrichtungsassistent',
     screenName: 'Bildschirm',
     screenMain: 'Haupt',
     perfTitle: 'Leistung',
     perfSaver: 'Sparen',
     perfFull: 'Voll',
-    perfSaverSub: 'Lädt nur die gewählte Plattform. Mehrfachansicht und Freunde sind aus; so wird am wenigsten RAM genutzt.',
+    perfSaverSub: 'Lädt nur die gerade genutzte Plattform; am wenigsten RAM.',
     perfFullSub: 'Die letzte Plattform bleibt 45 s bereit, der Wechsel ist sofort da.',
-    optMulti: 'Mehrere Plattformen gleichzeitig',
-    optMultiSub: 'Jede weitere Plattform braucht etwa 300–450 MB RAM',
+    optMulti: 'Nebeneinander ansehen',
+    optMultiSub: 'In der oberen Leiste über eine Plattform fahren und + drücken. Jede braucht 300–450 MB RAM mehr.',
     optFriends: 'Freunde-Tab',
-    optFriendsSub: 'Prüft Instagram selbst auf neue Videos und zeigt ein rotes Abzeichen',
-    optGamepad: 'Gamecontroller',
-    optGamepadSub: 'Drücken: nächstes Video · halten: vorheriges',
+    optFriendsSub: 'Zeigt ein rotes Abzeichen, wenn auf Instagram ein neues Video ankommt',
+    optGamepad: 'Mit Controller blättern',
+    optGamepadSub: 'Kurz drücken: nächstes Video, halten: vorheriges',
     gamepadHint: 'Wähle eine Taste, die dein Spiel nicht nutzt; das Spiel empfängt sie auch.',
     gamepadAssign: 'Taste zuweisen',
     gamepadPress: 'Controllertaste drücken…',
     gamepadNone: 'Keine Controllertaste erkannt',
     gamepadButton: 'Taste',
-    makeShortcuts: 'Verknüpfungen auf Desktop und im Startmenü anlegen',
+    makeShortcuts: 'Verknüpfungen',
     shortcutsDone: 'Verknüpfungen angelegt',
     quitApp: 'Ganz beenden',
     quitConfirm: 'Sicher?',
-    optAiMode: 'KI-Coding-Harness-Modus (Optional)',
-    optAiModeSub:
-      'Öffnet VibeScroll automatisch während Claude Code / OpenCode / Codex arbeitet und blendet bei Antwort aus.',
-    optAlwaysOpen: 'Immer offen lassen (entsperrt)',
-    optAlwaysOpenSub: 'Gesperrt: öffnet nur wenn KI arbeitet',
-    optPinHarness: 'An Harness-Fenster heften',
-    optPinHarnessSub: 'Blendet bei App-Wechsel automatisch aus',
+    optAiMode: 'Öffnen, während die KI arbeitet',
+    optAiModeSub: 'Öffnet sich, während Claude Code, OpenCode, Codex oder Antigravity denkt, und schließt bei der Antwort',
+    optAlwaysOpen: 'Immer offen lassen',
+    optAlwaysOpenSub: 'Wenn aus: öffnet nur, während die KI arbeitet',
+    optPinHarness: 'An das KI-Fenster heften',
+    optPinHarnessSub: 'Blendet sich beim App-Wechsel aus',
     waitBefore: 'Verzögerung',
     testSignal: 'Testsignal',
     pinnedTo: 'Angeheftet an',
     activeSessions: 'Aktive Sitzungen',
     lastEvent: 'Letztes Ereignis',
-    installHooks: 'Hooks installieren',
+    installHooks: 'Einrichtungsbefehle',
     copy: 'Kopieren',
     copied: 'Kopiert',
-    ready: 'Bereit',
     applied: 'Gespeichert',
     loginOpened: 'Anmeldefenster geöffnet — verbindet automatisch nach Login',
     connectedToast: (name) => `${name} verbunden ✓`,
-    hideTip: 'Ein-/Ausblenden',
+    hideTip: 'In der oberen Leiste zeigen',
     moveUp: 'Nach oben',
     moveDown: 'Nach unten',
     none: 'keine',
-    widthSuffix: (p) => `${p}%`,
+    tabPlatforms: 'Plattformen',
+    tabControls: 'Steuerung',
+    tabGeneral: 'Allgemein',
+    grpPosition: 'Position und Größe',
+    positionHint: 'Klicke auf die Ecke, in der der Player stehen soll.',
+    grpPlayback: 'Wiedergabe',
+    grpWindow: 'Fenster',
+    grpKeyboard: 'Tastatur und Maus',
+    grpGamepad: 'Controller',
+    grpBehavior: 'Verhalten',
+    grpConnection: 'Verbindung',
+    grpLook: 'Darstellung',
+    grpApp: 'App',
+    perfMode: 'Speichernutzung',
+    gamepadKey: 'Zugewiesene Taste',
+    makeShortcutsSub: 'Legt ein Symbol auf den Desktop und ins Startmenü',
+    btnAdd: 'Anlegen',
+    btnOpen: 'Öffnen',
+    reopenOnboardingSub: 'Konten wie beim ersten Start neu verbinden',
+    testSignalSub: 'Tut so, als hätte die KI begonnen oder geendet',
+    simBusy: 'Begonnen',
+    simIdle: 'Beendet',
+    localAddress: 'Lokale Adresse',
     corners: {
       'bottom-right': 'Unten rechts',
       'bottom-left': 'Unten links',
@@ -378,93 +411,105 @@ const I18N = {
     btnReconnect: '再ログイン',
     btnUseGuest: 'ログインせず追加',
     btnRemove: '解除',
-    statusConnected: '接続済み ✓',
+    statusConnected: '接続済み',
     statusNotConnected: '未接続',
-    openPlayer: 'プレイヤーを開く',
     openWatch: 'プレイヤーを開く',
     focusWatch: '前面に表示',
     btnHide: '隠す',
     tabPlayer: 'プレイヤー',
-    tabAppearance: '外観',
     tabAiMode: 'AIモード',
-    modeFree: 'フリー',
-    modeAi: 'AI連動',
-    overlaySize: '固定サイズ',
-    platformsTitle: 'プラットフォームと順序',
-    platformsHint: '上部バー順・ホバーの + で同時視聴',
+    overlaySize: 'サイズ',
+    platformsTitle: 'プラットフォーム',
+    platformsHint: '上部バーにこの順で表示されます。',
     hotkeyTitle: '表示 / 非表示ショートカット',
-    hotkeySub: 'ゲームや別アプリ使用中でも瞬時に隠す・戻す',
+    hotkeySub: 'ゲームや他のアプリの使用中も使えます',
     hotkeyPress: 'キーを押してください…',
     hotkeyNone: '未設定',
     btnClear: 'クリア',
     defaultVolume: '音量',
-    optGameMode: 'ゲームモード（グローバルホイール操作）',
-    optGameModeSub: 'どこでもホイールで動画を操作。動画を一時停止するとスクロールも止まります',
-    optAlwaysOnTop: '常に最前面（ゲーム上にも表示）',
-    optAlwaysOnTopSub: 'ボーダーレス画面やアプリの手前に固定',
+    optGameMode: 'ゲームモード',
+    optGameModeSub: 'どこでもホイールで動画を切り替えます（一時停止中は動きません）',
+    optAlwaysOnTop: '常に最前面',
+    optAlwaysOnTopSub: 'ボーダーレスのゲームよりも手前に表示します',
     optAutoScroll: '自動スクロール',
-    optAutoScrollSub: '動画が終わると自動で次へ進みます',
+    optAutoScrollSub: '動画が終わると次へ進みます',
     optUnmute: '表示時に音声オン',
-    optUnmuteSub: '非表示時は全画面を即ミュート・停止',
-    optFrameless: 'フレームレス表示',
-    optFramelessSub: '固定サイズの枠なしデザイン',
+    optUnmuteSub: '非表示にすると必ず消音します',
+    optFrameless: '枠なし',
+    optFramelessSub: 'タイトルバーを隠します',
     language: '言語',
     surfaceTheme: 'テーマ',
     surfDark: 'ダーク',
     surfMidnight: 'ナイト',
     surfLight: 'ライト',
     accentColor: 'アクセント色',
-    multiTipTitle: 'マルチ画面と音声',
-    multiTipBody:
-      '上部タブにマウスを乗せて + を押すと最大3プラットフォームを同時表示できます。各画面は独立して再生され、個別に音量を調整できます。',
-    reopenOnboarding: 'アカウント接続ウィザードを開く',
-    screenTitle: '画面',
-    screenHint: 'プレーヤーを開くモニター',
+    reopenOnboarding: 'セットアップ',
     screenName: '画面',
     screenMain: 'メイン',
     perfTitle: 'パフォーマンス',
     perfSaver: '節約',
     perfFull: 'フル',
-    perfSaverSub: '選んだプラットフォームだけを読み込みます。同時視聴と友達タブはオフになり、RAM使用量が最小です。',
+    perfSaverSub: '視聴中のプラットフォームだけを読み込みます（RAM最小）。',
     perfFullSub: '直前のプラットフォームを45秒保持し、すぐに切り替えられます。',
-    optMulti: '複数プラットフォームの同時視聴',
-    optMultiSub: '1つ追加するごとに約300〜450MBのRAMを使用',
+    optMulti: '並べて視聴',
+    optMultiSub: '上部バーのプラットフォームに重ねて + を押します。1つごとに300〜450MBのRAMが増えます。',
     optFriends: '友達タブ',
-    optFriendsSub: 'Instagramの新着動画を自動で確認し、赤いバッジで通知',
-    optGamepad: 'ゲームコントローラー',
-    optGamepadSub: '押す: 次の動画 · 長押し: 前の動画',
+    optFriendsSub: 'Instagramに新しい動画が届くと赤いバッジを表示します',
+    optGamepad: 'コントローラーで切り替え',
+    optGamepadSub: '短く押すと次、長押しで前の動画',
     gamepadHint: 'ゲームで使わないボタンを選んでください。入力はゲームにも届きます。',
     gamepadAssign: 'ボタンを割り当て',
     gamepadPress: 'コントローラーのボタンを押してください…',
     gamepadNone: 'ボタンが検出されませんでした',
     gamepadButton: 'ボタン',
-    makeShortcuts: 'デスクトップとスタートメニューにショートカットを追加',
+    makeShortcuts: 'ショートカット',
     shortcutsDone: 'ショートカットを追加しました',
     quitApp: '完全に終了',
     quitConfirm: '本当に終了しますか？',
-    optAiMode: 'AIコーディング連動モード（任意）',
-    optAiModeSub: 'オンにすると Claude Code / OpenCode / Codex の思考中だけ自動表示されます。',
-    optAlwaysOpen: '常に表示する（ロック解除）',
-    optAlwaysOpenSub: 'オフでロック：AI動作中のみ表示',
-    optPinHarness: 'ハーネス画面に固定',
-    optPinHarnessSub: '別アプリへ切り替えると自動非表示',
+    optAiMode: 'AIの作業中に自動で開く',
+    optAiModeSub: 'Claude Code、OpenCode、Codex、Antigravity の思考中に開き、返答が来ると閉じます',
+    optAlwaysOpen: '常に開いておく',
+    optAlwaysOpenSub: 'オフのときはAIの作業中だけ開きます',
+    optPinHarness: 'AIのウィンドウに固定',
+    optPinHarnessSub: '別のアプリに切り替えると隠れます',
     waitBefore: '表示までの待機',
     testSignal: 'テスト信号',
     pinnedTo: '固定先',
     activeSessions: 'アクティブ',
     lastEvent: '最新イベント',
-    installHooks: 'フックのインストール',
+    installHooks: 'セットアップコマンド',
     copy: 'コピー',
     copied: 'コピー済み',
-    ready: '待機中',
     applied: '保存しました',
     loginOpened: 'ログイン画面を開きました（完了すると自動接続します）',
     connectedToast: (name) => `${name} を接続しました ✓`,
-    hideTip: '表示 / 非表示',
+    hideTip: '上部バーに表示',
     moveUp: '上へ',
     moveDown: '下へ',
     none: 'なし',
-    widthSuffix: (p) => `${p}%`,
+    tabPlatforms: 'プラットフォーム',
+    tabControls: '操作',
+    tabGeneral: '一般',
+    grpPosition: '位置とサイズ',
+    positionHint: 'プレイヤーを置く角をクリックしてください。',
+    grpPlayback: '再生',
+    grpWindow: 'ウィンドウ',
+    grpKeyboard: 'キーボードとマウス',
+    grpGamepad: 'コントローラー',
+    grpBehavior: '動作',
+    grpConnection: '接続',
+    grpLook: '外観',
+    grpApp: 'アプリ',
+    perfMode: 'メモリ使用量',
+    gamepadKey: '割り当てボタン',
+    makeShortcutsSub: 'デスクトップとスタートメニューにアイコンを置きます',
+    btnAdd: '追加',
+    btnOpen: '開く',
+    reopenOnboardingSub: '初回起動時のようにアカウントを接続し直します',
+    testSignalSub: 'AIが開始・終了したものとして試します',
+    simBusy: '開始',
+    simIdle: '終了',
+    localAddress: 'ローカルアドレス',
     corners: {
       'bottom-right': '右下',
       'bottom-left': '左下',
@@ -496,19 +541,16 @@ const els = {
   btnStartWatching: document.getElementById('btnStartWatching'),
   liveDot: document.getElementById('liveDot'),
   phaseText: document.getElementById('phaseText'),
-  btnQuickShow: document.getElementById('btnQuickShow'),
-  modeBadge: document.getElementById('modeBadge'),
-  tabs: document.querySelectorAll('.tab'),
+  tabs: document.querySelectorAll('.nav-item'),
   panels: document.querySelectorAll('.panel'),
-  cornerHits: document.querySelectorAll('.corner-hit'),
-  overlayGhost: document.getElementById('overlayGhost'),
   cornerLabel: document.getElementById('cornerLabel'),
-  scaleLabel: document.getElementById('scaleLabel'),
   btnOpenOverlay: document.getElementById('btnOpenOverlay'),
   btnOpenLabel: document.getElementById('btnOpenLabel'),
   btnHideOverlay: document.getElementById('btnHideOverlay'),
   scaleSlider: document.getElementById('scaleSlider'),
   scaleVal: document.getElementById('scaleVal'),
+  volumeVal: document.getElementById('volumeVal'),
+  portVal: document.getElementById('portVal'),
   platformList: document.getElementById('platformList'),
   hotkeyRecorder: document.getElementById('hotkeyRecorder'),
   btnClearHotkey: document.getElementById('btnClearHotkey'),
@@ -518,7 +560,6 @@ const els = {
   autoScroll: document.getElementById('autoScroll'),
   unmuteOnShow: document.getElementById('unmuteOnShow'),
   frameless: document.getElementById('frameless'),
-  screensBlock: document.getElementById('screensBlock'),
   screens: document.getElementById('screens'),
   perfBtns: document.querySelectorAll('#perfGroup .seg'),
   perfSub: document.getElementById('perfSub'),
@@ -531,7 +572,7 @@ const els = {
   btnShortcuts: document.getElementById('btnShortcuts'),
   btnQuit: document.getElementById('btnQuit'),
   langSelect: document.getElementById('langSelect'),
-  surfaceBtns: document.querySelectorAll('#surfaceGroup .surf-pill'),
+  surfaceBtns: document.querySelectorAll('#surfaceGroup .seg'),
   accentBtns: document.querySelectorAll('#accentGroup .swatch'),
   btnReopenOnboarding: document.getElementById('btnReopenOnboarding'),
   aiModeToggle: document.getElementById('aiModeToggle'),
@@ -548,12 +589,12 @@ const els = {
   installSnippet: document.getElementById('installSnippet'),
   btnCopyInstall: document.getElementById('btnCopyInstall'),
   footerMsg: document.getElementById('footerMsg'),
-  footerMeta: document.getElementById('footerMeta'),
 };
 
 let cfg = null;
 let lastSnap = null;
 let saveTimer = null;
+let toastTimer = null;
 let recordingHotkey = false;
 let recordingGamepad = false;
 let monitors = [];
@@ -566,7 +607,9 @@ function dict() {
 function setFooter(text, kind = '') {
   if (!els.footerMsg) return;
   els.footerMsg.textContent = text;
-  els.footerMsg.className = `footer-status ${kind}`.trim();
+  els.footerMsg.className = `toast show ${kind}`.trim();
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => els.footerMsg.classList.remove('show'), kind === 'error' ? 7000 : 1800);
 }
 
 async function call(cmd, args = {}) {
@@ -604,7 +647,6 @@ function applyTranslations() {
       el.textContent = d[key];
     }
   });
-  updateMonitorPreview();
   renderScreens();
   renderPerformance();
   renderGamepadBox();
@@ -614,59 +656,73 @@ function applyTranslations() {
   if (lastSnap) renderStatus(lastSnap);
 }
 
-function updateMonitorPreview() {
+const CORNERS = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
+
+/** The real monitor arrangement in miniature; every corner of every monitor is a place for the player. */
+function renderScreens() {
   if (!cfg) return;
   const d = dict();
-  const g = els.overlayGhost;
-  const pad = 6;
-  const taskbar = 10;
-  g.style.width = `${Math.max(16, Math.min(34, cfg.scale_percent))}%`;
-  g.style.top = cfg.corner.startsWith('top') ? `${pad}px` : 'auto';
-  g.style.bottom = cfg.corner.startsWith('bottom') ? `${taskbar}px` : 'auto';
-  g.style.left = cfg.corner.endsWith('left') ? `${pad}px` : 'auto';
-  g.style.right = cfg.corner.endsWith('right') ? `${pad}px` : 'auto';
-
-  els.cornerLabel.textContent = d.corners[cfg.corner] || cfg.corner;
-  els.scaleLabel.textContent = d.widthSuffix(cfg.scale_percent);
-}
-
-/** Miniature of the real monitor arrangement; only shown when there is a choice to make. */
-function renderScreens() {
-  els.screensBlock.classList.toggle('hidden', monitors.length < 2);
-  if (!cfg || monitors.length < 2) return;
-  const d = dict();
-  const left = Math.min(...monitors.map((m) => m.x));
-  const top = Math.min(...monitors.map((m) => m.y));
-  const width = Math.max(...monitors.map((m) => m.x + m.width)) - left;
-  const height = Math.max(...monitors.map((m) => m.y + m.height)) - top;
-  const scale = Math.min(420 / width, 92 / height);
-  const chosen =
-    monitors.find((m) => m.name === cfg.monitor) || monitors.find((m) => m.primary) || monitors[0];
+  const list = monitors.length
+    ? monitors
+    : [{ name: '', x: 0, y: 0, width: window.screen.width, height: window.screen.height, primary: true }];
+  const left = Math.min(...list.map((m) => m.x));
+  const top = Math.min(...list.map((m) => m.y));
+  const width = Math.max(...list.map((m) => m.x + m.width)) - left;
+  const height = Math.max(...list.map((m) => m.y + m.height)) - top;
+  const scale = Math.min(440 / width, 150 / height);
+  const chosen = list.find((m) => m.name === cfg.monitor) || list.find((m) => m.primary) || list[0];
+  const label = (m, corner) =>
+    list.length > 1
+      ? `${d.screenName} ${screenNumber(m, list)}${m.primary ? ` (${d.screenMain})` : ''}, ${d.corners[corner].toLowerCase()}`
+      : d.corners[corner];
 
   els.screens.style.width = `${width * scale}px`;
   els.screens.style.height = `${height * scale}px`;
   els.screens.replaceChildren(
-    ...monitors.map((m, i) => {
-      const number = (m.name.match(/\d+$/) || [i + 1])[0];
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = `screen${m === chosen ? ' active' : ''}`;
-      btn.style.left = `${(m.x - left) * scale}px`;
-      btn.style.top = `${(m.y - top) * scale}px`;
-      btn.style.width = `${m.width * scale - 3}px`;
-      btn.style.height = `${m.height * scale - 3}px`;
-      btn.textContent = number;
-      btn.title = `${d.screenName} ${number}${m.primary ? ` (${d.screenMain})` : ''} · ${m.width}×${m.height}`;
-      btn.setAttribute('aria-label', btn.title);
-      btn.setAttribute('aria-pressed', String(m === chosen));
-      btn.addEventListener('click', () => {
-        cfg.monitor = m.name;
-        renderScreens();
-        persistConfig(true);
-      });
-      return btn;
+    ...list.map((m) => {
+      const box = document.createElement('div');
+      box.className = `screen${m === chosen ? ' active' : ''}`;
+      box.style.left = `${(m.x - left) * scale}px`;
+      box.style.top = `${(m.y - top) * scale}px`;
+      box.style.width = `${m.width * scale - 4}px`;
+      box.style.height = `${m.height * scale - 4}px`;
+      if (list.length > 1) {
+        const number = document.createElement('span');
+        number.className = 'screen-number';
+        number.textContent = screenNumber(m, list);
+        box.append(number);
+      }
+      for (const corner of CORNERS) {
+        const active = m === chosen && corner === cfg.corner;
+        const spot = document.createElement('button');
+        spot.type = 'button';
+        spot.className = `spot ${corner}${active ? ' active' : ''}`;
+        spot.title = label(m, corner);
+        spot.setAttribute('aria-label', spot.title);
+        spot.setAttribute('aria-pressed', String(active));
+        const player = document.createElement('span');
+        const ratio = 16 / 9;
+        const w = Math.min((m.width * cfg.scale_percent) / 100, (m.height * 0.8) / ratio) * scale;
+        player.style.width = `${w}px`;
+        player.style.height = `${w * ratio}px`;
+        spot.append(player);
+        spot.addEventListener('click', () => {
+          cfg.corner = corner;
+          // With one monitor the choice stays open, so plugging in a second one changes nothing
+          if (list.length > 1) cfg.monitor = m.name;
+          renderScreens();
+          persistConfig(true);
+        });
+        box.append(spot);
+      }
+      return box;
     })
   );
+  els.cornerLabel.textContent = label(chosen, cfg.corner);
+}
+
+function screenNumber(m, list) {
+  return (m.name.match(/\d+$/) || [list.indexOf(m) + 1])[0];
 }
 
 function renderPerformance() {
@@ -774,70 +830,48 @@ function renderPlatformList() {
   els.platformList.innerHTML = '';
 
   const list = cfg.platforms || [];
+  const move = (from, to) => {
+    const copy = [...cfg.platforms];
+    [copy[from], copy[to]] = [copy[to], copy[from]];
+    cfg.platforms = copy;
+    persistConfig(true);
+  };
   list.forEach((entry, idx) => {
-    const meta = PLATFORM_META[entry.id] || { name: entry.id, needsLogin: false };
+    const name = PLATFORM_META[entry.id]?.name || entry.id;
     const row = document.createElement('div');
-    row.className = `plat-row${!entry.connected || !entry.visible ? ' dim' : ''}`;
+    row.className = 'row plat-row';
 
-    const rank = document.createElement('span');
-    rank.className = 'plat-rank';
-    rank.textContent = `${idx + 1}.`;
+    const arrow = (label, target, path) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'icon-btn';
+      btn.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;
+      btn.title = label;
+      btn.setAttribute('aria-label', `${name}: ${label}`);
+      btn.disabled = target < 0 || target >= list.length;
+      btn.addEventListener('click', () => move(idx, target));
+      return btn;
+    };
+    const order = document.createElement('span');
+    order.className = 'plat-order';
+    order.append(
+      arrow(d.moveUp, idx - 1, 'M6 15l6-6 6 6'),
+      arrow(d.moveDown, idx + 1, 'M6 9l6 6 6-6')
+    );
 
-    const metaDiv = document.createElement('div');
-    metaDiv.className = 'plat-meta';
-    const nameEl = document.createElement('span');
-    nameEl.className = 'plat-name';
-    nameEl.textContent = meta.name;
-    const statusEl = document.createElement('span');
-    statusEl.className = `plat-status${entry.connected ? ' ok' : ''}`;
-    statusEl.textContent = entry.connected ? d.statusConnected : d.statusNotConnected;
-    metaDiv.append(nameEl, statusEl);
-
-    const btns = document.createElement('div');
-    btns.className = 'plat-btns';
-
-    const upBtn = document.createElement('button');
-    upBtn.type = 'button';
-    upBtn.className = 'icon-btn';
-    upBtn.textContent = '↑';
-    upBtn.title = d.moveUp;
-    upBtn.disabled = idx === 0;
-    upBtn.addEventListener('click', () => {
-      if (idx === 0) return;
-      const copy = [...cfg.platforms];
-      [copy[idx - 1], copy[idx]] = [copy[idx], copy[idx - 1]];
-      cfg.platforms = copy;
-      persistConfig(true);
-    });
-
-    const downBtn = document.createElement('button');
-    downBtn.type = 'button';
-    downBtn.className = 'icon-btn';
-    downBtn.textContent = '↓';
-    downBtn.title = d.moveDown;
-    downBtn.disabled = idx === list.length - 1;
-    downBtn.addEventListener('click', () => {
-      if (idx >= cfg.platforms.length - 1) return;
-      const copy = [...cfg.platforms];
-      [copy[idx], copy[idx + 1]] = [copy[idx + 1], copy[idx]];
-      cfg.platforms = copy;
-      persistConfig(true);
-    });
-
-    const visBtn = document.createElement('button');
-    visBtn.type = 'button';
-    visBtn.className = `icon-btn${entry.visible ? '' : ' vis-off'}`;
-    visBtn.textContent = entry.visible ? '👁' : '✕';
-    visBtn.title = d.hideTip;
-    visBtn.disabled = !entry.connected;
-    visBtn.addEventListener('click', () => {
-      entry.visible = !entry.visible;
-      persistConfig(true);
-    });
+    const text = document.createElement('span');
+    text.className = 'row-text';
+    const title = document.createElement('span');
+    title.className = 'row-title';
+    title.textContent = name;
+    const status = document.createElement('span');
+    status.className = `row-sub plat-status${entry.connected ? ' ok' : ''}`;
+    status.textContent = entry.connected ? d.statusConnected : d.statusNotConnected;
+    text.append(title, status);
 
     const connBtn = document.createElement('button');
     connBtn.type = 'button';
-    connBtn.className = 'btn-mini';
+    connBtn.className = entry.connected ? 'btn-text' : 'btn-ghost';
     connBtn.textContent = entry.connected ? d.btnRemove : d.btnConnect;
     connBtn.addEventListener('click', async () => {
       if (entry.connected) {
@@ -855,8 +889,19 @@ function renderPlatformList() {
       }
     });
 
-    btns.append(upBtn, downBtn, visBtn, connBtn);
-    row.append(rank, metaDiv, btns);
+    const visible = document.createElement('input');
+    visible.type = 'checkbox';
+    visible.className = 'ios-check';
+    visible.checked = entry.connected && entry.visible;
+    visible.disabled = !entry.connected;
+    visible.title = d.hideTip;
+    visible.setAttribute('aria-label', `${name}: ${d.hideTip}`);
+    visible.addEventListener('change', () => {
+      entry.visible = visible.checked;
+      persistConfig(true);
+    });
+
+    row.append(order, text, connBtn, visible);
     els.platformList.appendChild(row);
   });
 }
@@ -886,6 +931,7 @@ function renderConfig() {
 
   const volPct = Math.round((typeof cfg.volume === 'number' ? cfg.volume : 0.35) * 100);
   els.volumeSlider.value = volPct;
+  els.volumeVal.textContent = `${volPct}%`;
 
   els.langSelect.value = cfg.language || 'tr';
   els.onbLangSelect.value = cfg.language || 'tr';
@@ -904,10 +950,6 @@ function renderConfig() {
   els.alwaysOpen.checked = Boolean(cfg.always_open);
   els.pinToHarness.checked = cfg.pin_to_harness !== false;
 
-  const d = dict();
-  els.modeBadge.textContent = isAi ? d.modeAi : d.modeFree;
-  els.modeBadge.classList.toggle('ai', isAi);
-
   els.installSnippet.textContent = [
     `python hooks/install-hooks.py --target claude`,
     `python hooks/install-hooks.py --target opencode`,
@@ -915,7 +957,7 @@ function renderConfig() {
     `python hooks/install-hooks.py --target antigravity`,
   ].join('\n');
 
-  els.footerMeta.textContent = cfg.hotkey ? cfg.hotkey : `127.0.0.1:${cfg.port}`;
+  els.portVal.textContent = `127.0.0.1:${cfg.port}`;
 
   applyThemes();
   applyTranslations();
@@ -964,6 +1006,7 @@ els.tabs.forEach((tab) => {
       t.setAttribute('aria-selected', String(active));
     });
     els.panels.forEach((p) => p.classList.toggle('active', p.id === `tab-${target}`));
+    document.querySelector('.content').scrollTop = 0;
   });
 });
 
@@ -988,21 +1031,12 @@ els.btnReopenOnboarding.addEventListener('click', () => {
   renderConfig();
 });
 
-// Corner & Scale
-els.cornerHits.forEach((hit) => {
-  hit.addEventListener('click', () => {
-    if (!cfg) return;
-    cfg.corner = hit.dataset.corner;
-    updateMonitorPreview();
-    persistConfig(true);
-  });
-});
-
+// Size & volume
 els.scaleSlider.addEventListener('input', () => {
   if (!cfg) return;
   cfg.scale_percent = Number(els.scaleSlider.value);
   els.scaleVal.textContent = `${cfg.scale_percent}%`;
-  updateMonitorPreview();
+  renderScreens();
   persistConfig(false);
 });
 
@@ -1010,6 +1044,7 @@ els.volumeSlider.addEventListener('input', () => {
   if (!cfg) return;
   const pct = Number(els.volumeSlider.value);
   cfg.volume = pct / 100;
+  els.volumeVal.textContent = `${pct}%`;
   persistConfig(false);
 });
 
@@ -1180,13 +1215,10 @@ els.btnClearHotkey.addEventListener('click', async () => {
 });
 
 // Actions
-const openPlayerHandler = async () => {
+els.btnOpenOverlay.addEventListener('click', async () => {
   const snap = await call('show_overlay', { focus: true });
   if (snap) renderStatus(snap);
-};
-
-els.btnOpenOverlay.addEventListener('click', openPlayerHandler);
-els.btnQuickShow.addEventListener('click', openPlayerHandler);
+});
 
 els.btnHideOverlay.addEventListener('click', async () => {
   const snap = await call('hide_overlay');

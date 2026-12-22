@@ -342,8 +342,8 @@ pub(crate) fn show_settings_window(app: &AppHandle) {
     // Create Settings on demand and let it destroy on close so it uses 0 MB RAM during normal playback
     let mut builder = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("index.html".into()))
         .title("VibeScroll")
-        .inner_size(500.0, 640.0)
-        .min_inner_size(460.0, 580.0)
+        .inner_size(760.0, 640.0)
+        .min_inner_size(660.0, 520.0)
         .resizable(true)
         .center()
         .visible(true);
