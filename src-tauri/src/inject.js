@@ -1372,7 +1372,8 @@
     const dialogOpen = hasOpenSiteDialog();
     const backHost = ensureDialogBackButton();
     if (backHost) {
-      backHost.style.display = dialogOpen ? 'block' : 'none';
+      // Comments close with their own ✕ or a click on the video above them
+      backHost.style.display = dialogOpen && !state.commentsMode ? 'block' : 'none';
       const b = backHost.shadowRoot?.getElementById('backBtn');
       if (b) b.textContent = `✕ ${tHud('backToVideo')}`;
     }
@@ -2146,8 +2147,6 @@
     if (topHost) topHost.style.display = 'none';
     const friendsBadge = document.getElementById('vibescroll-friends-badge');
     if (friendsBadge) friendsBadge.style.display = 'none';
-    const backHost = ensureDialogBackButton();
-    if (backHost) backHost.style.display = 'block';
 
     // TikTok single-video permalinks already render the comment list inline in DOM — promote it directly
     if (existingInlineTt) {
