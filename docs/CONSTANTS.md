@@ -22,7 +22,7 @@
 | `monitor` | empty | Win32 display name, e.g. `\\\\.\\DISPLAY2`; empty or unplugged falls back to the current/primary monitor |
 | `gamepad_button` | empty | `xinput:<mask>` or `joy:<mask>`; short press = next, hold `450` ms = previous |
 | `BUBBLE_DIAMETER` | `68` | Logical pixels of the floating mascot bubble |
-| `FRIENDS_WATCH_EVERY` | `180` s | Instagram inbox check while the player or bubble is on screen; `30` min after 3 failures |
+| `FRIENDS_WATCH_EVERY` | `300` s | Instagram inbox check while the player or bubble is on screen; `30` min after 3 failures |
 | `HOOK_CLIENT_TIMEOUT_MS` | `250` | Max wait in `hooks/vibescroll-hook.py` before failing open / auto-launching |
 
 ## Supported Platforms

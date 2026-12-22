@@ -56,7 +56,7 @@ User / Global Boss-Key (Win32 RegisterHotKey) / Optional AI Harness Hooks
 - `src-tauri/src/config.rs` — Schema v2 atomic `config.json` (`tmp` + `rename`, corrupt backup to `.bad`), `AppMode` (`Free` | `AiCoding`), ordered `platforms` list, global `hotkey`, `game_mode`, and persistent WebView2 profile path.
 - `src-tauri/src/bubble.rs` — Native layered window for the floating mascot (drag, edge snap, unread dot). Not a webview, so it costs no renderer process.
 - `src-tauri/src/gamepad.rs` — XInput + `winmm` polling thread for one assigned button; idle unless enabled and the player is visible.
-- `src-tauri/src/dm_watch.js` — Read-only Instagram inbox check run in a short-lived 16×16 webview; never opens a conversation.
+- `src-tauri/src/dm_watch.js` — Counts unread video messages from the Instagram inbox list in a short-lived off-screen webview; never opens a conversation. Shares `ig_inbox_rows.js` with the walker.
 - `src-tauri/src/friends.rs` — Chronological mixed IG+TikTok DM queue (50-item cap), explicit `mark_current_watched` persistence (`friends_seen.json`), free prev/next browsing, and `peek_next_item` for ping-pong pre-warming.
 - `src-tauri/src/hotkey.rs` — Dedicated Win32 `RegisterHotKey` worker thread with dynamic rebinding plus optional on-demand `WH_MOUSE_LL` Game Mode wheel controller.
 - `src-tauri/src/server.rs` — Hardened loopback `tiny_http` server (`/busy`, `/idle`, `/status`, `/friends/status`, `/friends/refresh`) + duplicate-launch forwarding.

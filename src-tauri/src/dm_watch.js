@@ -1,67 +1,52 @@
-// Runs in a tiny same-origin Instagram document (robots.txt) and reads the DM inbox once.
+// Counts unread Instagram conversations whose latest message is a shared video, from the inbox list alone.
 // Unlike the inbox walker it never opens a conversation, so senders do not get a "Seen" receipt.
+// Only counts and one-way hashes leave this script, never message text.
 (() => {
   if (window.top !== window.self) return;
-  const MAX_ITEMS = 50;
-  const go = (path, params) => {
-    window.location.href = `https://vibescroll.internal/${path}?${new URLSearchParams(params)}`;
-  };
-  const REEL = /instagram\.com\\?\/(?:reel|reels)\\?\/([A-Za-z0-9_-]{5,})/;
+  const UNREAD = /^(unread|okunmadı|okunmamış|ungelesen|未読)$/i;
+  const VIDEO = /reel|video|klip|clip|attachment|\bek\b|gönderisini|anhang|beitrag|\bpost\b|リール|動画|投稿|添付/i;
+  const MINE = /^(you|sen|siz|du|あなた)\b|gönderdin|you sent|du hast/i;
+  const TIME = /^([·•\s]*|(\d+\s*\p{L}{1,4}\.?)|now|şimdi|jetzt|今)$/iu;
 
-  const reelCode = (it) => {
-    const share = it.media_share;
-    const direct =
-      it.clip?.clip?.code ||
-      (share && (share.media_type === 2 || share.product_type === 'clips') ? share.code : '') ||
-      it.reel_share?.media?.code ||
-      it.felix_share?.video?.code;
-    // Newer share cards only carry the link somewhere inside the item
-    return direct || (JSON.stringify(it).match(REEL) || [])[1] || '';
+  const hash = (text) => {
+    let h = 5381;
+    for (const ch of text) h = ((h * 33) ^ ch.codePointAt(0)) >>> 0;
+    return h.toString(36);
+  };
+
+  const readRow = (row) => {
+    const leaves = [...row.querySelectorAll('span, div')]
+      .filter((el) => !el.children.length && el.textContent.trim())
+      .map((el) => ({ text: el.textContent.trim(), bold: Number(getComputedStyle(el).fontWeight) >= 600 }));
+    const marked = leaves.some((l) => UNREAD.test(l.text));
+    const [title, ...rest] = leaves.filter((l) => !UNREAD.test(l.text) && !TIME.test(l.text));
+    const preview = rest.map((l) => l.text).join(' ');
+    return {
+      preview: Boolean(preview),
+      unread: marked || rest.some((l) => l.bold),
+      video: VIDEO.test(preview) && !MINE.test(preview),
+      id: hash(`${title?.text}|${preview}`),
+    };
+  };
+
+  const report = (ok, note, ids = []) => {
+    const query = new URLSearchParams({ ok, note, ids: ids.join('.') });
+    window.location.href = `https://vibescroll.internal/dm-watch-done?${query}`;
   };
 
   const run = async () => {
-    try {
-      const csrf = (document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/) || [])[1];
-      const headers = { 'X-IG-App-ID': '936619743392459', 'X-Requested-With': 'XMLHttpRequest' };
-      if (csrf) headers['X-CSRFToken'] = decodeURIComponent(csrf);
-      const res = await fetch(
-        '/api/v1/direct_v2/inbox/?visual_message_return_type=unseen&thread_message_limit=20&persistentBadging=true&limit=20',
-        { credentials: 'include', headers }
-      );
-      if (!res.ok) return go('dm-watch-done', { ok: 0, note: `http_${res.status}` });
-      const data = await res.json();
-      const me = String(data?.viewer?.pk || data?.viewer?.id || '');
-      if (!me) return go('dm-watch-done', { ok: 0, note: 'no_viewer' });
-
-      const byCode = new Map();
-      for (const th of data?.inbox?.threads || []) {
-        const users = new Map((th.users || []).map((u) => [String(u.pk || u.id), u]));
-        for (const it of th.items || []) {
-          const from = String(it.user_id || '');
-          const code = from && from !== me ? reelCode(it) : '';
-          if (!code) continue;
-          const u = users.get(from);
-          const ts = Math.floor(Number(it.timestamp || 0) / 1000) || Date.now();
-          if ((byCode.get(code)?.ts || 0) >= ts) continue;
-          byCode.set(code, {
-            p: 'instagram',
-            id: code,
-            sender: (u?.username || u?.full_name || th.thread_title || 'friend').slice(0, 32),
-            avatar: u?.profile_pic_url || '',
-            url: `https://www.instagram.com/reel/${code}/`,
-            ts,
-          });
-        }
-      }
-      const items = [...byCode.values()].sort((a, b) => b.ts - a.ts).slice(0, MAX_ITEMS);
-      for (const item of items) {
-        go('dm-ingest', item);
-        await new Promise((r) => setTimeout(r, 28));
-      }
-      go('dm-watch-done', { ok: 1, note: `threads_${data?.inbox?.threads?.length || 0}_videos_${items.length}` });
-    } catch (e) {
-      go('dm-watch-done', { ok: 0, note: `err_${e?.name || 'unknown'}` });
+    let rows = [];
+    for (let i = 0; i < 24 && !rows.length; i++) {
+      await new Promise((r) => setTimeout(r, 500));
+      rows = window.__vsInboxRows();
     }
+    if (!rows.length) return report(0, 'no_rows');
+    // Rows appear before their preview text does
+    await new Promise((r) => setTimeout(r, 900));
+    const read = window.__vsInboxRows().map(readRow);
+    const waiting = read.filter((r) => r.unread && r.video);
+    const count = (key) => read.filter((r) => r[key]).length;
+    report(1, `rows_${read.length}_preview_${count('preview')}_unread_${count('unread')}_video_${count('video')}`, waiting.map((r) => r.id));
   };
   window.addEventListener('load', run);
 })();

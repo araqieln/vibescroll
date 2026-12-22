@@ -30,6 +30,7 @@ pub struct FriendsSnapshot {
     pub last_sync_note: String,
     /// Outcome of the last automatic inbox check, e.g. `threads_20_videos_4`.
     pub last_watch_note: String,
+    pub waiting: usize,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -37,6 +38,7 @@ struct PersistedSeen {
     seen_ids: Vec<String>,
 }
 
+#[derive(Default)]
 struct InnerFriends {
     items: HashMap<String, DmVideoItem>,
     seen_ids: HashSet<String>,
@@ -46,6 +48,10 @@ struct InnerFriends {
     syncing: bool,
     last_sync_note: String,
     watch_result: Option<(bool, String)>,
+    /// Unread inbox rows holding a video that has not been collected yet (hashes from dm_watch.js).
+    waiting: HashSet<String>,
+    /// Rows already collected; Instagram may keep showing them as unread.
+    acknowledged: HashSet<String>,
 }
 
 #[derive(Clone)]
@@ -110,6 +116,8 @@ impl FriendsStore {
                 syncing: false,
                 last_sync_note: "waiting".to_string(),
                 watch_result: None,
+                waiting: HashSet::new(),
+                acknowledged: HashSet::new(),
             })),
         }
     }
@@ -202,6 +210,30 @@ impl FriendsStore {
             .keys()
             .filter(|id| !st.seen_ids.contains(*id))
             .count()
+    }
+
+    /// Replaces the noticed rows with the latest inbox reading. Returns true if the badge changes.
+    pub fn set_waiting(&self, rows: impl Iterator<Item = String>) -> bool {
+        let rows: HashSet<String> = rows.collect();
+        let mut st = self.lock();
+        st.acknowledged.retain(|id| rows.contains(id));
+        let waiting: HashSet<String> = rows.difference(&st.acknowledged).cloned().collect();
+        let changed = waiting != st.waiting;
+        st.waiting = waiting;
+        changed
+    }
+
+    /// The walker is collecting now, so the noticed rows no longer count as new.
+    pub fn acknowledge_waiting(&self) {
+        let mut st = self.lock();
+        let waiting = std::mem::take(&mut st.waiting);
+        st.acknowledged.extend(waiting);
+    }
+
+    /// Number on the red badge: collected but unwatched videos plus noticed ones.
+    pub fn badge_count(&self) -> usize {
+        let st = self.lock();
+        Self::unread_locked(&st) + st.waiting.len()
     }
 
     pub fn unread_count(&self) -> usize {
@@ -350,11 +382,40 @@ impl FriendsStore {
             ig_count,
             tt_count,
             last_sync_note: st.last_sync_note.clone(),
+            waiting: st.waiting.len(),
             last_watch_note: st
                 .watch_result
                 .as_ref()
                 .map(|(_, note)| note.clone())
                 .unwrap_or_default(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn collected_rows_do_not_light_the_badge_again_until_they_were_read() {
+        let store = FriendsStore {
+            inner: Arc::new(Mutex::new(InnerFriends::default())),
+        };
+        let see = |ids: &[&str]| store.set_waiting(ids.iter().map(|s| s.to_string()));
+
+        assert!(see(&["a", "b"]));
+        assert_eq!(store.badge_count(), 2);
+        assert!(!see(&["a", "b"]));
+
+        store.acknowledge_waiting();
+        assert_eq!(store.badge_count(), 0);
+        assert!(!see(&["a"]), "still unread on Instagram, but already collected");
+        assert!(see(&["a", "c"]));
+        assert_eq!(store.badge_count(), 1);
+
+        // Read in between, then the same friend sends another one
+        see(&[]);
+        assert!(see(&["a"]));
+        assert_eq!(store.badge_count(), 1);
     }
 }

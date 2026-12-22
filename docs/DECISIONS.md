@@ -71,8 +71,8 @@
 - **Rationale:** Measured on 2026-12-22 (private working set): the app itself uses 4 MB, YouTube about 380 MB, TikTok about 560 MB, right after switching from YouTube to TikTok 723 MB in full mode against 558 MB in saver mode. The memory belongs to the sites' pages, so loading fewer of them is the only saving that does not cost smoothness.
 
 ## ADR-016: Read-Only Instagram Watch For The Friends Badge
-- **Decision:** Every 3 minutes a tiny hidden same-origin document reads the inbox list once and closes. TikTok is only scanned at startup and on refresh.
-- **Rationale:** The existing DM walker clicks into conversations, which would send "Seen" receipts if it ran on a timer. TikTok offers no list that avoids this.
+- **Decision:** Every 5 minutes an off-screen inbox page is loaded for a few seconds; only unread rows whose preview mentions a video are counted. The videos themselves are collected when the user opens Friends. TikTok is only scanned at startup and on refresh.
+- **Rationale:** The existing DM walker clicks into conversations, which would send "Seen" receipts if it ran on a timer. TikTok offers no list that avoids this. The old `api/v1/direct_v2/inbox` JSON address returns 404 even when signed in (2026-12-22), so the list page is the only source.
 
 ## ADR-017: Quit Means Quit
 - **Decision:** Quitting writes `quit.flag`; an instance started by a harness hook exits at once while it exists or while Free mode is active. A normal launch removes it.

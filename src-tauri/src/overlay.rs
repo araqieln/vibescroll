@@ -19,6 +19,7 @@ const FRIENDS_SLOT_LABELS: [&str; 2] = ["pane-friends-a", "pane-friends-b"];
 const WATCH_IG_LABEL: &str = "watch-ig";
 const INJECT_JS: &str = include_str!("inject.js");
 const DM_WATCH_JS: &str = include_str!("dm_watch.js");
+const IG_INBOX_ROWS_JS: &str = include_str!("ig_inbox_rows.js");
 const APP_ICON_PNG: &[u8] = include_bytes!("../icons/128x128.png");
 
 /// Shared WebView2 browser arguments across ALL webviews (overlay panes + settings + login + sync).
@@ -722,7 +723,7 @@ fn ensure_pane_webview(
     let profile_dir = webview_profile_dir(app);
     let _ = fs::create_dir_all(&profile_dir);
     let friends_store = app.state::<FriendsStore>();
-    let unread = friends_store.unread_count();
+    let unread = friends_store.badge_count();
     let platform = pane.as_platform().unwrap_or(Platform::Instagram);
     let url = Url::parse(platform.feed_url()).map_err(|e| format!("Invalid URL: {e}"))?;
     let boot = format!(
@@ -839,12 +840,7 @@ fn handle_internal_command(app: &AppHandle, source_pane: PaneId, nav_url: &Url) 
             "/set-platform" => {
                 if let Some(target) = q_param("p").and_then(|s| PaneId::from_id(&s)) {
                     if target == PaneId::Friends {
-                        let store = handle.state::<FriendsStore>();
-                        if store.unread_count() > 0 {
-                            store.reset_to_unseen();
-                        } else if store.snapshot().ig_count + store.snapshot().tt_count == 0 {
-                            trigger_friends_sync_async(&handle);
-                        }
+                        prepare_friends_feed(&handle);
                     }
                     shared.switch_to_single_pane(&handle, target);
                 }
@@ -852,12 +848,7 @@ fn handle_internal_command(app: &AppHandle, source_pane: PaneId, nav_url: &Url) 
             "/add-pane" => {
                 if let Some(target) = q_param("p").and_then(|s| PaneId::from_id(&s)) {
                     if target == PaneId::Friends {
-                        let store = handle.state::<FriendsStore>();
-                        if store.unread_count() > 0 {
-                            store.reset_to_unseen();
-                        } else if store.snapshot().ig_count + store.snapshot().tt_count == 0 {
-                            trigger_friends_sync_async(&handle);
-                        }
+                        prepare_friends_feed(&handle);
                     }
                     shared.add_pane(&handle, target);
                 }
@@ -913,7 +904,14 @@ fn handle_internal_command(app: &AppHandle, source_pane: PaneId, nav_url: &Url) 
             "/dm-watch-done" => {
                 let ok = q_param("ok").as_deref() == Some("1");
                 let note = q_param("note").unwrap_or_default();
-                handle.state::<FriendsStore>().set_watch_result(ok, note);
+                let store = handle.state::<FriendsStore>();
+                let ids = q_param("ids").unwrap_or_default();
+                let changed = ok
+                    && store.set_waiting(ids.split('.').filter(|s| !s.is_empty()).map(String::from));
+                store.set_watch_result(ok, note);
+                if changed {
+                    broadcast_flags_to_all(&handle);
+                }
             }
             "/friends-next" => {
                 let store = handle.state::<FriendsStore>();
@@ -967,7 +965,7 @@ fn sync_js_flags_on_webview(
     } else {
         String::new()
     };
-    let unread = app.state::<FriendsStore>().unread_count();
+    let unread = app.state::<FriendsStore>().badge_count();
     let fmeta = if pane == PaneId::Friends {
         friends_meta_json(app)
     } else {
@@ -996,7 +994,7 @@ fn sync_js_flags_on_webview(
 pub fn broadcast_flags_to_all(app: &AppHandle) {
     let shared = app.state::<SharedState>();
     let cfg = shared.get_config();
-    crate::bubble::set_unread(cfg.friends_on() && app.state::<FriendsStore>().unread_count() > 0);
+    crate::bubble::set_unread(cfg.friends_on() && app.state::<FriendsStore>().badge_count() > 0);
     let active_panes = shared.get_active_panes();
     for p in &active_panes {
         if let Some(wv) = get_pane_webview(app, *p) {
@@ -1020,6 +1018,18 @@ fn close_and_wait(app: &AppHandle, label: &str) {
             }
             thread::sleep(Duration::from_millis(20));
         }
+    }
+}
+
+/// The user opened Friends: start at the first new video and collect the ones the watch noticed.
+fn prepare_friends_feed(app: &AppHandle) {
+    let store = app.state::<FriendsStore>();
+    if store.unread_count() > 0 {
+        store.reset_to_unseen();
+    }
+    let snap = store.snapshot();
+    if snap.waiting > 0 || snap.ig_count + snap.tt_count == 0 {
+        trigger_friends_sync_async(app);
     }
 }
 
@@ -1170,7 +1180,7 @@ fn reconcile_panes_locked(
     Ok(())
 }
 
-/// Short-lived background DM collector for Instagram (same-origin direct_v2/inbox) and TikTok (/messages).
+/// Short-lived background DM collector for Instagram (/direct/inbox/) and TikTok (/messages).
 /// Runs silently inside the shared WebView2 profile and closes itself immediately after collecting so RAM stays clean.
 pub fn trigger_friends_sync_async(app: &AppHandle) {
     let handle = app.clone();
@@ -1195,6 +1205,7 @@ pub fn trigger_friends_sync_async(app: &AppHandle) {
             return;
         }
         store.set_syncing(true, "syncing");
+        store.acknowledge_waiting();
 
         // 1. Instagram DM sync: short-lived offscreen /direct/inbox/ walker (works with modern E2EE/LightSpeed web DM + group chats)
         if ig_connected {
@@ -1271,39 +1282,6 @@ pub fn trigger_friends_sync_async(app: &AppHandle) {
         clickReal(b);
       }
     }
-  };
-  const findInboxRows = () => {
-    const seen = new Set();
-    const out = [];
-    for (const a of document.querySelectorAll('a[href*="/direct/t/"]')) {
-      const r = a.getBoundingClientRect();
-      if (r.width >= 150 && r.height >= 40 && r.left < 360) {
-        if (!seen.has(a)) { seen.add(a); out.push(a); }
-      }
-    }
-    if (out.length) return out;
-    for (const img of document.querySelectorAll('img')) {
-      const ir = img.getBoundingClientRect();
-      if (ir.width < 32 || ir.width > 72 || ir.height < 32 || ir.height > 72) continue;
-      if (ir.top < 140 || ir.left > 260) continue;
-      if (img.closest('nav')) continue;
-      let cur = img.parentElement;
-      let row = null;
-      for (let up = 0; up < 8 && cur && cur !== document.body; up++) {
-        const cr = cur.getBoundingClientRect();
-        if (cr.width >= 170 && cr.width <= 480 && cr.height >= 46 && cr.height <= 120) {
-          row = cur;
-          if (cur.getAttribute('role') === 'button' || cur.tagName === 'A' || cur.getAttribute('role') === 'listitem') {
-            break;
-          }
-        }
-        cur = cur.parentElement;
-      }
-      if (!row || seen.has(row)) continue;
-      seen.add(row);
-      out.push(row);
-    }
-    return out;
   };
   const findMessageScroller = () => {
     let scroller = null;
@@ -1513,7 +1491,7 @@ pub fn trigger_friends_sync_async(app: &AppHandle) {
     for (let w = 0; w < 10; w++) {
       await new Promise(r => setTimeout(r, 600));
       dismissNotifPrompt();
-      rows = findInboxRows();
+      rows = window.__vsInboxRows();
       if (rows.length > 0) break;
     }
     const pick = rows.slice(0, 6);
@@ -1557,7 +1535,7 @@ pub fn trigger_friends_sync_async(app: &AppHandle) {
                         let app_nav = handle.clone();
                         let mut b = WebviewBuilder::new(SYNC_IG_LABEL, WebviewUrl::External(url))
                             .data_directory(profile_dir)
-                            .initialization_script(ig_boot)
+                            .initialization_script(format!("{IG_INBOX_ROWS_JS}\n{ig_boot}"))
                             .on_navigation(move |nav_url| {
                                 if nav_url.host_str() == Some("vibescroll.internal") {
                                     handle_internal_command(&app_nav, PaneId::Instagram, &nav_url);
@@ -1777,7 +1755,7 @@ pub fn trigger_friends_sync_async(app: &AppHandle) {
     });
 }
 
-const FRIENDS_WATCH_EVERY: Duration = Duration::from_secs(180);
+const FRIENDS_WATCH_EVERY: Duration = Duration::from_secs(300);
 const FRIENDS_WATCH_BACKOFF: Duration = Duration::from_secs(30 * 60);
 
 /// Keeps the red Friends badge current without the user pressing refresh.
@@ -1809,7 +1787,7 @@ pub fn start_friends_watch(app: &AppHandle) {
     });
 }
 
-/// One inbox read inside a tiny hidden document. Returns whether Instagram answered.
+/// Loads the inbox list off-screen for a few seconds. Returns whether it could be read.
 pub fn check_instagram_inbox(app: &AppHandle) -> bool {
     let store = app.state::<FriendsStore>();
     store.clear_watch_result();
@@ -1818,14 +1796,14 @@ pub fn check_instagram_inbox(app: &AppHandle) -> bool {
         let Some(host) = app.get_window(OVERLAY_LABEL) else {
             return false;
         };
-        let Ok(url) = Url::parse("https://www.instagram.com/robots.txt") else {
+        let Ok(url) = Url::parse("https://www.instagram.com/direct/inbox/") else {
             return false;
         };
         let app_nav = app.clone();
         #[allow(unused_mut)]
         let mut b = WebviewBuilder::new(WATCH_IG_LABEL, WebviewUrl::External(url))
             .data_directory(webview_profile_dir(app))
-            .initialization_script(DM_WATCH_JS)
+            .initialization_script(format!("{IG_INBOX_ROWS_JS}\n{DM_WATCH_JS}"))
             .on_navigation(move |nav_url| {
                 if nav_url.host_str() == Some("vibescroll.internal") {
                     handle_internal_command(&app_nav, PaneId::Instagram, nav_url);
@@ -1838,7 +1816,7 @@ pub fn check_instagram_inbox(app: &AppHandle) -> bool {
             b = b.additional_browser_args(BROWSER_ARGS);
         }
         if host
-            .add_child(b, PhysicalPosition::new(-4000, -4000), PhysicalSize::new(16, 16))
+            .add_child(b, PhysicalPosition::new(-4000, -4000), PhysicalSize::new(1500, 960))
             .is_err()
         {
             return false;
@@ -2040,7 +2018,7 @@ pub fn minimize_to_bubble_sync(app: &AppHandle) {
         }
     }
     hide_overlay_internal(app, false);
-    let unread = cfg.friends_on() && app.state::<FriendsStore>().unread_count() > 0;
+    let unread = cfg.friends_on() && app.state::<FriendsStore>().badge_count() > 0;
     let shown = spot.is_some_and(|(x, y, scale)| {
         crate::bubble::show(app, x, y, scale, cfg.accent_hex(), unread)
     });

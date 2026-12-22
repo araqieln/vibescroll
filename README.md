@@ -58,7 +58,7 @@ On first launch, VibeScroll opens the **Account Setup** screen:
 
 | Feature | Details |
 |---|---|
-| **Unified Friends DM Feed** | Green **`👥`** tab in the top bar collects up to 50 incoming DM videos from Instagram & TikTok (including group chats, excluding your own sent videos), shows sender avatar + Instagram/TikTok logo + **`✓ Watched`** checkmark, displays a red unread badge (Instagram is checked every 3 minutes on its own; TikTok at startup and on refresh), and uses a 2-slot ping-pong buffer for instant zero-splash scrolling. |
+| **Unified Friends DM Feed** | Green **`👥`** tab in the top bar collects up to 50 incoming DM videos from Instagram & TikTok (including group chats, excluding your own sent videos), shows sender avatar + Instagram/TikTok logo + **`✓ Watched`** checkmark, displays a red unread badge (Instagram is checked every 5 minutes on its own; TikTok at startup and on refresh), and uses a 2-slot ping-pong buffer for instant zero-splash scrolling. |
 | **Interactive Comments Drawer** | Hover the Like button and click the **💬** comment count to slide up a clean full-width bottom-sheet comments drawer on Instagram Reels, TikTok, and YouTube Shorts. |
 | **Multi-Stream Split View** | Hover any platform tab (or Friends) and click **`+`** to watch up to **3 streams simultaneously side-by-side** in one unified host window (`Window::add_child`), each scrolling and playing audio independently with per-pane volume/mute controls. |
 | **Game Mode (Global Wheel)** | Optional toggle in **Settings → Player** lets your mouse scroll wheel skip forward/back from anywhere on screen without moving the cursor onto VibeScroll (zero hook overhead when disabled). Pausing the video pauses the wheel too. |
