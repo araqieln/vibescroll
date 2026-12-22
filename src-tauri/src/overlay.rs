@@ -3,6 +3,7 @@ use crate::friends::{DmVideoItem, FriendsStore};
 use crate::state::{PaneId, SharedState};
 use std::collections::HashMap;
 use std::fs;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -378,6 +379,22 @@ fn set_low_memory(wv: &Webview, low: bool) {
     });
 }
 
+/// Frees the garbage a feed page piles up while scrolling (about 2.5 MB per video on YouTube).
+/// One long frame of roughly 50 ms, so the page asks for it only while the user is not scrolling.
+fn collect_garbage(wv: &Webview) {
+    #[cfg(target_os = "windows")]
+    let _ = wv.with_webview(|platform| unsafe {
+        use webview2_com::CallDevToolsProtocolMethodCompletedHandler as Done;
+        if let Ok(core) = platform.controller().CoreWebView2() {
+            let _ = core.CallDevToolsProtocolMethod(
+                windows_core::w!("HeapProfiler.collectGarbage"),
+                windows_core::w!("{}"),
+                &Done::create(Box::new(|_, _| Ok(()))),
+            );
+        }
+    });
+}
+
 fn friends_meta_json(app: &AppHandle) -> String {
     let store = app.state::<FriendsStore>();
     let snap = store.snapshot();
@@ -483,12 +500,13 @@ fn spawn_friends_slot(
     );
     let start_hidden = prewarm_hidden || !app.state::<SharedState>().should_still_show();
     let boot = format!(
-        "window.__VIBESCROLL_INIT__ = {{ panePlatform: \"friends\", friendsMode: true, friendsMeta: {}, friendsUnread: {}, visiblePlatforms: {}, activePanes: {}, isAudioOwner: true, aiMode: {}, multiStream: {}, friendsEnabled: {}, autoScroll: {}, unmuteOnShow: {}, alwaysOpen: {}, volume: {}, playbackRate: {}, accentHex: {:?}, language: {:?}, logoDataUri: {:?}, startHidden: {} }};\n{}",
+        "window.__VIBESCROLL_INIT__ = {{ panePlatform: \"friends\", friendsMode: true, friendsMeta: {}, friendsUnread: {}, visiblePlatforms: {}, activePanes: {}, isAudioOwner: true, aiMode: {}, saverMode: {}, multiStream: {}, friendsEnabled: {}, autoScroll: {}, unmuteOnShow: {}, alwaysOpen: {}, volume: {}, playbackRate: {}, accentHex: {:?}, language: {:?}, logoDataUri: {:?}, startHidden: {} }};\n{}",
         meta,
         snap.unread,
         switcher_json(cfg),
         active_panes_json(active_panes),
         cfg.is_ai_mode(),
+        cfg.saver_mode,
         cfg.multi_on(),
         cfg.friends_on(),
         cfg.auto_scroll,
@@ -727,12 +745,13 @@ fn ensure_pane_webview(
     let platform = pane.as_platform().unwrap_or(Platform::Instagram);
     let url = Url::parse(platform.feed_url()).map_err(|e| format!("Invalid URL: {e}"))?;
     let boot = format!(
-        "window.__VIBESCROLL_INIT__ = {{ panePlatform: {:?}, friendsMode: false, friendsMeta: null, friendsUnread: {}, visiblePlatforms: {}, activePanes: {}, isAudioOwner: true, aiMode: {}, multiStream: {}, friendsEnabled: {}, autoScroll: {}, unmuteOnShow: {}, alwaysOpen: {}, volume: {}, playbackRate: {}, accentHex: {:?}, language: {:?}, logoDataUri: {:?}, startHidden: {} }};\n{}",
+        "window.__VIBESCROLL_INIT__ = {{ panePlatform: {:?}, friendsMode: false, friendsMeta: null, friendsUnread: {}, visiblePlatforms: {}, activePanes: {}, isAudioOwner: true, aiMode: {}, saverMode: {}, multiStream: {}, friendsEnabled: {}, autoScroll: {}, unmuteOnShow: {}, alwaysOpen: {}, volume: {}, playbackRate: {}, accentHex: {:?}, language: {:?}, logoDataUri: {:?}, startHidden: {} }};\n{}",
         platform.id(),
         unread,
         switcher_json(cfg),
         active_panes_json(active_panes),
         cfg.is_ai_mode(),
+        cfg.saver_mode,
         cfg.multi_on(),
         cfg.friends_on(),
         cfg.auto_scroll,
@@ -804,6 +823,13 @@ fn handle_internal_command(app: &AppHandle, source_pane: PaneId, nav_url: &Url) 
             }
             "/reload-pane" => {
                 reload_pane(&handle, source_pane);
+            }
+            "/trim-memory" => {
+                if shared.get_config().saver_mode {
+                    if let Some(wv) = get_pane_webview(&handle, source_pane) {
+                        collect_garbage(&wv);
+                    }
+                }
             }
             "/quit" => {
                 crate::quit_app(&handle);
@@ -972,12 +998,13 @@ fn sync_js_flags_on_webview(
         "null".to_string()
     };
     let script = format!(
-        "window.__VIBESCROLL__?.syncState({{ visiblePlatforms: {}, activePanes: {}, friendsUnread: {}, friendsMeta: {}, isAudioOwner: true, aiMode: {}, multiStream: {}, friendsEnabled: {}, autoScroll: {}, unmuteOnShow: {}, alwaysOpen: {}, {}playbackRate: {}, accentHex: {:?}, language: {:?} }});",
+        "window.__VIBESCROLL__?.syncState({{ visiblePlatforms: {}, activePanes: {}, friendsUnread: {}, friendsMeta: {}, isAudioOwner: true, aiMode: {}, saverMode: {}, multiStream: {}, friendsEnabled: {}, autoScroll: {}, unmuteOnShow: {}, alwaysOpen: {}, {}playbackRate: {}, accentHex: {:?}, language: {:?} }});",
         switcher_json(cfg),
         active_panes_json(active_panes),
         unread,
         fmeta,
         cfg.is_ai_mode(),
+        cfg.saver_mode,
         cfg.multi_on(),
         cfg.friends_on(),
         cfg.auto_scroll,
@@ -2025,7 +2052,35 @@ pub fn minimize_to_bubble_sync(app: &AppHandle) {
     if !shown {
         // Never leave the user without a way back
         let _ = app.state::<SharedState>().toggle_boss_hide(app);
+    } else if cfg.saver_mode {
+        close_panes_behind_bubble(app);
     }
+}
+
+/// Long enough to peek at something else and come back to the same video.
+const BUBBLE_CLOSE_AFTER: Duration = Duration::from_secs(20);
+
+/// Saver mode: a bubble that stays closes the pages, which ends every WebView2 process.
+/// Opening it again loads a fresh feed.
+fn close_panes_behind_bubble(app: &AppHandle) {
+    static LATEST: AtomicU64 = AtomicU64::new(0);
+    let turn = LATEST.fetch_add(1, Ordering::SeqCst) + 1;
+    let handle = app.clone();
+    thread::spawn(move || {
+        thread::sleep(BUBBLE_CLOSE_AFTER);
+        let _guard = op_lock().lock().unwrap_or_else(|e| e.into_inner());
+        let shared = handle.state::<SharedState>();
+        if LATEST.load(Ordering::SeqCst) != turn
+            || crate::bubble::peek().is_none()
+            || shared.is_overlay_visible()
+            || !shared.get_config().saver_mode
+        {
+            return;
+        }
+        for pane in PaneId::all() {
+            close_and_wait(&handle, pane_label(pane));
+        }
+    });
 }
 
 /// Bubble click: reopen the player, in the corner the bubble was dragged to.

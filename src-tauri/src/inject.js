@@ -149,6 +149,9 @@
       : [typeof init.panePlatform === 'string' && init.panePlatform ? init.panePlatform : 'instagram'],
     isAudioOwner: typeof init.isAudioOwner === 'boolean' ? init.isAudioOwner : true,
     aiMode: Boolean(init.aiMode),
+    saverMode: Boolean(init.saverMode),
+    // Close to the limit: loading the page leaves the first pile behind
+    videosSinceTrim: 5,
     multiStream: init.multiStream !== false,
     friendsEnabled: init.friendsEnabled !== false,
     autoScroll: typeof init.autoScroll === 'boolean' ? init.autoScroll : true,
@@ -4295,12 +4298,25 @@
     return indexed.map((item) => item.v);
   }
 
+  // Saver mode: once some videos have piled up, free their memory while the user is watching, not scrolling
+  function scheduleTrim() {
+    if (!state.saverMode) return;
+    state.videosSinceTrim++;
+    clearTimeout(state.trimTimer);
+    if (state.videosSinceTrim < 6) return;
+    state.trimTimer = setTimeout(() => {
+      state.videosSinceTrim = 0;
+      window.location.href = 'https://vibescroll.internal/trim-memory';
+    }, 2500);
+  }
+
   function navigateFeed(direction) {
     if (state.navigating || state.hidden || hasOpenSiteDialog()) return;
     const now = Date.now();
     const minGap = hostKind() === 'yt' ? 280 : 220;
     const gap = now - state.lastAdvanceAt;
     if (gap < minGap) return;
+    scheduleTrim();
 
     const rapidSwipe = gap < 380;
     state.lastAdvanceAt = now;
@@ -4808,6 +4824,7 @@
       if (patch.friendsMeta !== undefined) state.friendsMeta = patch.friendsMeta;
       if (typeof patch.isAudioOwner === 'boolean') state.isAudioOwner = patch.isAudioOwner;
       if (typeof patch.aiMode === 'boolean') state.aiMode = patch.aiMode;
+      if (typeof patch.saverMode === 'boolean') state.saverMode = patch.saverMode;
       if (typeof patch.multiStream === 'boolean') state.multiStream = patch.multiStream;
       if (typeof patch.friendsEnabled === 'boolean') state.friendsEnabled = patch.friendsEnabled;
       if (typeof patch.autoScroll === 'boolean') state.autoScroll = patch.autoScroll;

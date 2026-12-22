@@ -63,7 +63,7 @@ On first launch, VibeScroll opens the **Account Setup** screen:
 | **Multi-Stream Split View** | Hover any platform tab (or Friends) and click **`+`** to watch up to **3 streams simultaneously side-by-side** in one unified host window (`Window::add_child`), each scrolling and playing audio independently with per-pane volume/mute controls. |
 | **Game Mode (Global Wheel)** | Optional toggle in **Settings → Controls** lets your mouse scroll wheel skip forward/back from anywhere on screen without moving the cursor onto VibeScroll (zero hook overhead when disabled). Pausing the video pauses the wheel too. |
 | **Multi-Monitor Picker** | Click any corner of any monitor in the to-scale map in **Settings → Player**. Handles mixed DPI, portrait monitors and unplugged screens. |
-| **Saver Mode** | Loads only the platform you are watching. Split view and the Friends tab can also be switched off one by one in full mode. |
+| **Saver Mode** | Loads only the platform you are watching, frees memory between scrolls, and closes the page while the player is a bubble (about 4 MB left). Split view and the Friends tab can also be switched off one by one in full mode. |
 | **Floating Mascot Bubble** | The mascot button on the left edge shrinks the player to a small icon. Drag it anywhere; click it and the player grows back in the nearest corner. |
 | **Game Controller** | Assign one controller button in Settings: press for the next video, hold for the previous one. The game receives the button too, so pick one it does not use. |
 | **Refresh & Quit** | The bottom bar has a refresh button (brand-new feed behind the loading screen). Quit sits in the mascot menu, takes two clicks, and harness hooks respect it. |
