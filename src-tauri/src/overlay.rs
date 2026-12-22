@@ -1930,12 +1930,21 @@ pub fn next_video_async(app: &AppHandle) {
 }
 
 pub fn navigate_video_async(app: &AppHandle, direction: i32) {
+    eval_step_async(app, "navigate", direction);
+}
+
+/// Game Mode wheel: panes the user has paused stay where they are.
+pub fn global_wheel_async(app: &AppHandle, direction: i32) {
+    eval_step_async(app, "globalWheel", direction);
+}
+
+fn eval_step_async(app: &AppHandle, method: &'static str, direction: i32) {
     let app_handle = app.clone();
     let dir = if direction >= 0 { 1 } else { -1 };
     thread::spawn(move || {
         let shared = app_handle.state::<SharedState>();
         let panes = shared.get_active_panes();
-        let js = format!("window.__VIBESCROLL__?.navigate({dir});");
+        let js = format!("window.__VIBESCROLL__?.{method}({dir});");
         for p in panes {
             if let Some(wv) = get_pane_webview(&app_handle, p) {
                 let _ = wv.eval(&js);

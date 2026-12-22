@@ -270,7 +270,7 @@ mod imp {
         let app_for_wheel = app.clone();
         thread::spawn(move || {
             while let Ok(dir) = wheel_rx.recv() {
-                crate::overlay::navigate_video_async(&app_for_wheel, dir);
+                crate::overlay::global_wheel_async(&app_for_wheel, dir);
             }
         });
 

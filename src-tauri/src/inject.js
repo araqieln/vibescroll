@@ -4620,6 +4620,10 @@
     syncInstagramDms,
     nextVideo: () => navigateFeed(1),
     navigate: (dir) => navigateFeed(dir >= 0 ? 1 : -1),
+    // Game Mode wheel: a video the user paused stays put, so scrolling in other apps is safe
+    globalWheel: (dir) => {
+      if (!state.userPaused) navigateFeed(dir >= 0 ? 1 : -1);
+    },
     setAutoScroll(enabled) {
       state.autoScroll = Boolean(enabled);
       syncHudIcons();
