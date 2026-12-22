@@ -12,8 +12,16 @@
 - [x] Non-destructive installers for **Claude Code**, **OpenCode (v2 plugin)**, **Codex**, and **Antigravity**
 - [x] Pre-release security, concurrency, and privacy audit
 
-## Planned (v0.2+)
+## Shipped (v0.4.0)
+- [x] Multi-monitor picker with mixed-DPI placement
+- [x] Saver mode, optional split view and Friends tab, low-memory hint for hidden pages
+- [x] Floating mascot bubble (shrink, drag, grow back)
+- [x] Game controller button (press = next, hold = previous)
+- [x] Game Mode wheel stops while the video is paused
+- [x] Feed refresh button, complete quit, Desktop/Start Menu shortcuts
+- [x] Automatic Instagram check for the Friends badge
+
+## Planned
 - [ ] Generic CLI wrapper (`vibescroll-wrap <command>`) for tools without hook/plugin support
-- [ ] Multi-monitor picker (choose target monitor explicitly)
 - [ ] Global hotkeys to toggle or skip video (`Ctrl+Alt+V`, `Ctrl+Alt+Down`)
-- [ ] GitHub Actions release builds (Windows `.exe`/`.msi`, macOS `.dmg`, Linux `.AppImage`)
+- [ ] GitHub Actions release builds (Windows NSIS `Setup.exe`, macOS `.dmg`, Linux `.AppImage`)

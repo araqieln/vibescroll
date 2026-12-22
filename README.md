@@ -58,10 +58,15 @@ On first launch, VibeScroll opens the **Account Setup** screen:
 
 | Feature | Details |
 |---|---|
-| **Unified Friends DM Feed** | Green **`👥`** tab in the top bar collects up to 50 incoming DM videos from Instagram & TikTok (including group chats, excluding your own sent videos), shows sender avatar + Instagram/TikTok logo + **`✓ Watched`** checkmark, displays a red unread badge, and uses a 2-slot ping-pong buffer for instant zero-splash scrolling. |
+| **Unified Friends DM Feed** | Green **`👥`** tab in the top bar collects up to 50 incoming DM videos from Instagram & TikTok (including group chats, excluding your own sent videos), shows sender avatar + Instagram/TikTok logo + **`✓ Watched`** checkmark, displays a red unread badge (Instagram is checked every 3 minutes on its own; TikTok at startup and on refresh), and uses a 2-slot ping-pong buffer for instant zero-splash scrolling. |
 | **Interactive Comments Drawer** | Hover the Like button and click the **💬** comment count to slide up a clean full-width bottom-sheet comments drawer on Instagram Reels, TikTok, and YouTube Shorts. |
 | **Multi-Stream Split View** | Hover any platform tab (or Friends) and click **`+`** to watch up to **3 streams simultaneously side-by-side** in one unified host window (`Window::add_child`), each scrolling and playing audio independently with per-pane volume/mute controls. |
-| **Game Mode (Global Wheel)** | Optional toggle in **Settings → Player** lets your mouse scroll wheel skip forward/back from anywhere on screen without moving the cursor onto VibeScroll (zero hook overhead when disabled). |
+| **Game Mode (Global Wheel)** | Optional toggle in **Settings → Player** lets your mouse scroll wheel skip forward/back from anywhere on screen without moving the cursor onto VibeScroll (zero hook overhead when disabled). Pausing the video pauses the wheel too. |
+| **Multi-Monitor Picker** | Click a monitor in the to-scale map in **Settings → Player**, then a corner. Handles mixed DPI, portrait monitors and unplugged screens. |
+| **Saver Mode** | Loads only the platform you are watching. Split view and the Friends tab can also be switched off one by one in full mode. |
+| **Floating Mascot Bubble** | The mascot button on the left edge shrinks the player to a small icon. Drag it anywhere; click it and the player grows back in the nearest corner. |
+| **Game Controller** | Assign one controller button in Settings: press for the next video, hold for the previous one. The game receives the button too, so pick one it does not use. |
+| **Refresh & Quit** | The left edge also has a refresh button (brand-new feed behind the loading screen) and a two-click quit that harness hooks respect. |
 | **Platform Manager & Onboarding** | Guided first-run setup with automatic session cookie detection. Only connected & visible platforms appear in the top bar, in your exact chosen order. |
 | **Fixed-Resolution Mini Window** | Non-resizable (`resizable: false`) borderless window sized strictly by your Scale % and active pane count, with automatic monitor-width clamping so 2–3 panes never overflow off-screen. |
 | **Global Hide / Show Hotkey** | Native Win32 `RegisterHotKey` boss key (default `Alt+Shift+V`, customizable in Settings) works even inside games — mutes & pauses every stream immediately and restores the exact same layout on the next press. |

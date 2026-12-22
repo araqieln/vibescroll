@@ -61,3 +61,19 @@
 ## ADR-013: Opt-In Game Mode Global Wheel & Perceptual Volume Curve
 - **Decision:** Run an optional `WH_MOUSE_LL` wheel listener on the existing hotkey Win32 thread strictly when `config.game_mode == true` (unhooked when false, bypassed when cursor is already inside the VibeScroll window), and map the volume slider through a `slider^1.9` perceptual curve with default `0.35` and no percentage readout.
 - **Rationale:** Allows effortless video scrolling while playing games without moving the cursor, incurs zero hook overhead by default, and solves HTML5's overly loud linear volume ramp.
+
+## ADR-014: Physical-Pixel Placement Per Monitor
+- **Decision:** Player geometry is computed in physical pixels for one target monitor (`place_player`, unit-tested) and applied position first, size second.
+- **Rationale:** With mixed scale factors, logical coordinates are converted with the scale of the monitor the window is leaving, which puts it in the wrong place.
+
+## ADR-015: Saver Mode Limits Pages, Not Playback
+- **Decision:** Saver mode keeps one platform page alive and turns off split view, Friends and parked panes. Visible pages are never throttled; hidden ones get WebView2's low memory target.
+- **Rationale:** Measured on 2026-12-22 (private working set): the app itself uses 4 MB, YouTube about 380 MB, TikTok about 560 MB, right after switching from YouTube to TikTok 723 MB in full mode against 558 MB in saver mode. The memory belongs to the sites' pages, so loading fewer of them is the only saving that does not cost smoothness.
+
+## ADR-016: Read-Only Instagram Watch For The Friends Badge
+- **Decision:** Every 3 minutes a tiny hidden same-origin document reads the inbox list once and closes. TikTok is only scanned at startup and on refresh.
+- **Rationale:** The existing DM walker clicks into conversations, which would send "Seen" receipts if it ran on a timer. TikTok offers no list that avoids this.
+
+## ADR-017: Quit Means Quit
+- **Decision:** Quitting writes `quit.flag`; an instance started by a harness hook exits at once while it exists or while Free mode is active. A normal launch removes it.
+- **Rationale:** Hooks start VibeScroll when its server does not answer, so a user who had quit got it back with the next prompt.
