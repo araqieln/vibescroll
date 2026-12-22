@@ -149,6 +149,15 @@ impl SharedState {
         self.lock_state().pinned_hwnd
     }
 
+    /// The assigned controller button, while there is a visible player to control.
+    pub fn active_gamepad_binding(&self) -> Option<crate::gamepad::Binding> {
+        let st = self.lock_state();
+        if !st.config.gamepad_enabled || !st.overlay_visible {
+            return None;
+        }
+        crate::gamepad::Binding::parse(&st.config.gamepad_button)
+    }
+
     pub fn is_overlay_visible(&self) -> bool {
         self.lock_state().overlay_visible
     }

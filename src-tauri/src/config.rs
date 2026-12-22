@@ -150,6 +150,9 @@ pub struct AppConfig {
     pub saver_mode: bool,
     pub multi_stream: bool,
     pub friends_enabled: bool,
+    pub gamepad_enabled: bool,
+    /// `xinput:<mask>` or `joy:<mask>` as produced by `gamepad::Binding`; empty = not assigned.
+    pub gamepad_button: String,
     pub auto_scroll: bool,
     pub unmute_on_show: bool,
     pub volume: f32,
@@ -183,6 +186,8 @@ impl Default for AppConfig {
             saver_mode: false,
             multi_stream: true,
             friends_enabled: true,
+            gamepad_enabled: false,
+            gamepad_button: String::new(),
             auto_scroll: true,
             unmute_on_show: true,
             volume: 0.35,
@@ -252,6 +257,9 @@ impl AppConfig {
         }
 
         self.hotkey = self.hotkey.trim().to_string();
+        if crate::gamepad::Binding::parse(&self.gamepad_button).is_none() {
+            self.gamepad_button.clear();
+        }
         if self.port < 1024 {
             self.port = DEFAULT_PORT;
         }

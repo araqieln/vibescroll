@@ -1,5 +1,6 @@
 mod config;
 mod friends;
+mod gamepad;
 mod hotkey;
 mod overlay;
 mod server;
@@ -221,6 +222,16 @@ async fn list_monitors(app: AppHandle) -> Result<Vec<MonitorInfo>, String> {
         .collect())
 }
 
+/// Waits for a controller button. `None` when nothing was pressed in time.
+#[tauri::command]
+async fn capture_gamepad_button() -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        gamepad::capture_button(std::time::Duration::from_secs(8)).map(|b| b.encode())
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 async fn next_video(app: AppHandle) -> Result<(), String> {
     next_video_async(&app);
@@ -379,6 +390,7 @@ pub fn run() {
                 &initial_hotkey,
                 initial_game_mode,
             );
+            gamepad::start_gamepad_service(app.handle().clone(), shared.clone());
             setup_tray(app.handle())?;
 
             if !onboarded {
@@ -424,6 +436,7 @@ pub fn run() {
             simulate_idle,
             next_video,
             list_monitors,
+            capture_gamepad_button,
             get_friends_status,
             refresh_friends_feed,
             friends_replay_all,

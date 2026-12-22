@@ -72,6 +72,13 @@ const I18N = {
     optMultiSub: 'Her ek platform yaklaşık 300–450 MB RAM kullanır',
     optFriends: 'Arkadaşlar sekmesi',
     optFriendsSub: 'Instagram’dan gelen yeni videoları kendiliğinden kontrol eder, kırmızı bildirim gösterir',
+    optGamepad: 'Oyun kolu ile kontrol',
+    optGamepadSub: 'Tuşa bas: sonraki video · basılı tut: önceki video',
+    gamepadHint: 'Oyunda kullanmadığın bir tuş seç; tuş oyuna da gider.',
+    gamepadAssign: 'Tuş ata',
+    gamepadPress: 'Kolda bir tuşa bas…',
+    gamepadNone: 'Kol tuşu algılanmadı',
+    gamepadButton: 'Tuş',
     optAiMode: 'AI Coding Harness Modu (Opsiyonel)',
     optAiModeSub:
       'Açarsan VibeScroll yalnız Claude Code / OpenCode / Codex düşünürken otomatik açılır, cevap bitince kapanır.',
@@ -181,6 +188,13 @@ const I18N = {
     optMultiSub: 'Each extra platform uses about 300–450 MB of RAM',
     optFriends: 'Friends tab',
     optFriendsSub: 'Checks Instagram for new videos on its own and shows a red badge',
+    optGamepad: 'Game controller',
+    optGamepadSub: 'Press: next video · hold: previous video',
+    gamepadHint: 'Pick a button your game does not use; the game receives it too.',
+    gamepadAssign: 'Assign button',
+    gamepadPress: 'Press a controller button…',
+    gamepadNone: 'No controller button detected',
+    gamepadButton: 'Button',
     optAiMode: 'AI Coding Harness Mode (Optional)',
     optAiModeSub:
       'When enabled, VibeScroll pops up automatically while Claude Code / OpenCode / Codex thinks and hides when it replies.',
@@ -290,6 +304,13 @@ const I18N = {
     optMultiSub: 'Jede weitere Plattform braucht etwa 300–450 MB RAM',
     optFriends: 'Freunde-Tab',
     optFriendsSub: 'Prüft Instagram selbst auf neue Videos und zeigt ein rotes Abzeichen',
+    optGamepad: 'Gamecontroller',
+    optGamepadSub: 'Drücken: nächstes Video · halten: vorheriges',
+    gamepadHint: 'Wähle eine Taste, die dein Spiel nicht nutzt; das Spiel empfängt sie auch.',
+    gamepadAssign: 'Taste zuweisen',
+    gamepadPress: 'Controllertaste drücken…',
+    gamepadNone: 'Keine Controllertaste erkannt',
+    gamepadButton: 'Taste',
     optAiMode: 'KI-Coding-Harness-Modus (Optional)',
     optAiModeSub:
       'Öffnet VibeScroll automatisch während Claude Code / OpenCode / Codex arbeitet und blendet bei Antwort aus.',
@@ -398,6 +419,13 @@ const I18N = {
     optMultiSub: '1つ追加するごとに約300〜450MBのRAMを使用',
     optFriends: '友達タブ',
     optFriendsSub: 'Instagramの新着動画を自動で確認し、赤いバッジで通知',
+    optGamepad: 'ゲームコントローラー',
+    optGamepadSub: '押す: 次の動画 · 長押し: 前の動画',
+    gamepadHint: 'ゲームで使わないボタンを選んでください。入力はゲームにも届きます。',
+    gamepadAssign: 'ボタンを割り当て',
+    gamepadPress: 'コントローラーのボタンを押してください…',
+    gamepadNone: 'ボタンが検出されませんでした',
+    gamepadButton: 'ボタン',
     optAiMode: 'AIコーディング連動モード（任意）',
     optAiModeSub: 'オンにすると Claude Code / OpenCode / Codex の思考中だけ自動表示されます。',
     optAlwaysOpen: '常に表示する（ロック解除）',
@@ -481,6 +509,9 @@ const els = {
   perfToggles: document.getElementById('perfToggles'),
   multiStream: document.getElementById('multiStream'),
   friendsEnabled: document.getElementById('friendsEnabled'),
+  gamepadEnabled: document.getElementById('gamepadEnabled'),
+  gamepadRow: document.getElementById('gamepadRow'),
+  gamepadRecorder: document.getElementById('gamepadRecorder'),
   langSelect: document.getElementById('langSelect'),
   surfaceBtns: document.querySelectorAll('#surfaceGroup .surf-pill'),
   accentBtns: document.querySelectorAll('#accentGroup .swatch'),
@@ -506,6 +537,7 @@ let cfg = null;
 let lastSnap = null;
 let saveTimer = null;
 let recordingHotkey = false;
+let recordingGamepad = false;
 let monitors = [];
 let forceOnboarding = false;
 
@@ -557,6 +589,7 @@ function applyTranslations() {
   updateMonitorPreview();
   renderScreens();
   renderPerformance();
+  renderGamepadBox();
   renderOnboardingCards();
   renderPlatformList();
   renderHotkeyBox();
@@ -628,6 +661,30 @@ function renderPerformance() {
   });
   els.perfSub.textContent = cfg.saver_mode ? d.perfSaverSub : d.perfFullSub;
   els.perfToggles.classList.toggle('hidden', Boolean(cfg.saver_mode));
+}
+
+const XINPUT_BUTTONS = {
+  1: 'D-pad ↑', 2: 'D-pad ↓', 4: 'D-pad ←', 8: 'D-pad →', 16: 'Start', 32: 'Back',
+  64: 'L3', 128: 'R3', 256: 'LB', 512: 'RB', 4096: 'A', 8192: 'B', 16384: 'X', 32768: 'Y',
+  65536: 'LT', 131072: 'RT',
+};
+
+function gamepadLabel(binding) {
+  const [source, mask] = (binding || '').split(':');
+  if (!mask) return '';
+  return source === 'xinput'
+    ? XINPUT_BUTTONS[mask] || mask
+    : `${dict().gamepadButton} ${Math.log2(Number(mask)) + 1}`;
+}
+
+function renderGamepadBox() {
+  if (!cfg) return;
+  const d = dict();
+  els.gamepadRow.classList.toggle('hidden', !cfg.gamepad_enabled);
+  els.gamepadRecorder.classList.toggle('recording', recordingGamepad);
+  els.gamepadRecorder.textContent = recordingGamepad
+    ? d.gamepadPress
+    : gamepadLabel(cfg.gamepad_button) || d.gamepadAssign;
 }
 
 function renderOnboardingCards() {
@@ -817,6 +874,7 @@ function renderConfig() {
   els.gameMode.checked = Boolean(cfg.game_mode);
   els.multiStream.checked = cfg.multi_stream !== false;
   els.friendsEnabled.checked = cfg.friends_enabled !== false;
+  els.gamepadEnabled.checked = Boolean(cfg.gamepad_enabled);
   els.alwaysOnTop.checked = cfg.always_on_top !== false;
   els.autoScroll.checked = cfg.auto_scroll !== false;
   els.unmuteOnShow.checked = cfg.unmute_on_show !== false;
@@ -974,6 +1032,7 @@ els.accentBtns.forEach((btn) => {
   ['gameMode', 'game_mode'],
   ['multiStream', 'multi_stream'],
   ['friendsEnabled', 'friends_enabled'],
+  ['gamepadEnabled', 'gamepad_enabled'],
   ['alwaysOnTop', 'always_on_top'],
   ['autoScroll', 'auto_scroll'],
   ['unmuteOnShow', 'unmute_on_show'],
@@ -1001,6 +1060,21 @@ els.perfBtns.forEach((btn) => {
     renderPerformance();
     persistConfig(true);
   });
+});
+
+els.gamepadRecorder.addEventListener('click', async () => {
+  if (recordingGamepad) return;
+  recordingGamepad = true;
+  renderGamepadBox();
+  const binding = await call('capture_gamepad_button');
+  recordingGamepad = false;
+  if (binding) {
+    cfg.gamepad_button = binding;
+    persistConfig(true);
+  } else {
+    setFooter(dict().gamepadNone, 'error');
+  }
+  renderGamepadBox();
 });
 
 // Hotkey Recorder
