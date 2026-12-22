@@ -3142,13 +3142,13 @@
     card.append(avatarWrap, txt, watchedBtn);
   }
 
-  // Left edge: only the mascot is visible. Clicking it shrinks the player to the bubble,
+  // Top right: only the mascot is visible. Clicking it shrinks the player to the bubble,
   // hovering it unfolds the window buttons underneath.
   function createMascotMenu() {
     state.menuHost?.remove();
     const host = document.createElement('div');
     host.id = 'vibescroll-menu-host';
-    host.style.cssText = 'position:fixed;left:8px;top:calc(50% - 18px);z-index:2147483645';
+    host.style.cssText = 'position:fixed;right:8px;top:6px;z-index:2147483645';
     const shadow = host.attachShadow({ mode: 'open' });
     appendStyle(
       shadow,
@@ -3332,15 +3332,25 @@
     shadow.appendChild(menu);
     state.menuHost = host;
     document.body.appendChild(host);
+    window.addEventListener('resize', placeMascotMenu);
     return shadow;
+  }
+
+  // In a narrow pane the tabs reach the corner: the mascot then sits right below them
+  function placeMascotMenu() {
+    if (!state.menuHost || !state.topPill) return;
+    const tabs = state.topPill.getBoundingClientRect();
+    const free = window.innerWidth - tabs.right;
+    state.menuHost.style.top = tabs.width && free < 60 ? `${Math.round(tabs.bottom) + 6}px` : '6px';
   }
 
   function syncMascotMenu() {
     if (!state.menuHost) return;
     state.menuHost.style.setProperty('--vs-accent', state.accentHex);
-    // One menu per window, on the leftmost video pane
-    const owner = state.activePanes.find((p) => p !== 'friends') || currentPlatformKey();
+    // One menu per window, on the rightmost video pane
+    const owner = state.activePanes.filter((p) => p !== 'friends').pop() || currentPlatformKey();
     state.menuHost.hidden = owner !== currentPlatformKey();
+    placeMascotMenu();
     state.menuHost.shadowRoot.querySelector('.menu').dataset.update = state.updateReady ? '1' : '0';
     for (const [id, key] of [['miniBtn', 'minimize'], ['quitBtn', 'quit']]) {
       const btn = state.menuHost.shadowRoot.getElementById(id);

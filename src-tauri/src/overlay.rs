@@ -3,7 +3,6 @@ use crate::friends::{DmVideoItem, FriendsStore};
 use crate::state::{PaneId, SharedState};
 use std::collections::HashMap;
 use std::fs;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -2061,30 +2060,17 @@ pub fn minimize_to_bubble_sync(app: &AppHandle) {
     }
 }
 
-/// Long enough to peek at something else and come back to the same video.
-const BUBBLE_CLOSE_AFTER: Duration = Duration::from_secs(20);
-
-/// Saver mode: a bubble that stays closes the pages, which ends every WebView2 process.
-/// Opening it again loads a fresh feed.
+/// Saver mode: the bubble closes the pages at once, which ends every WebView2 process.
+/// Opening it again loads a fresh feed behind the loading screen.
 fn close_panes_behind_bubble(app: &AppHandle) {
-    static LATEST: AtomicU64 = AtomicU64::new(0);
-    let turn = LATEST.fetch_add(1, Ordering::SeqCst) + 1;
-    let handle = app.clone();
-    thread::spawn(move || {
-        thread::sleep(BUBBLE_CLOSE_AFTER);
-        let _guard = op_lock().lock().unwrap_or_else(|e| e.into_inner());
-        let shared = handle.state::<SharedState>();
-        if LATEST.load(Ordering::SeqCst) != turn
-            || crate::bubble::peek().is_none()
-            || shared.is_overlay_visible()
-            || !shared.get_config().saver_mode
-        {
-            return;
-        }
-        for pane in PaneId::all() {
-            close_and_wait(&handle, pane_label(pane));
-        }
-    });
+    let _guard = op_lock().lock().unwrap_or_else(|e| e.into_inner());
+    // The bubble may already have been clicked again
+    if crate::bubble::peek().is_none() || app.state::<SharedState>().is_overlay_visible() {
+        return;
+    }
+    for pane in PaneId::all() {
+        close_and_wait(app, pane_label(pane));
+    }
 }
 
 /// Bubble click: reopen the player, in the corner the bubble was dragged to.

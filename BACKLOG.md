@@ -16,6 +16,7 @@
 - [x] Multi-monitor picker with mixed-DPI placement
 - [x] Saver mode, optional split view and Friends tab, low-memory hint for hidden pages
 - [x] Floating mascot bubble (shrink, drag, grow back)
+- [x] Single-key hide/show shortcut
 - [x] Game controller button (press = next, hold = previous)
 - [x] Game Mode wheel stops while the video is paused
 - [x] Feed refresh button, complete quit, Desktop/Start Menu shortcuts

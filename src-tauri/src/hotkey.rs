@@ -20,8 +20,8 @@ const MOD_SHIFT: u32 = 0x0004;
 const MOD_WIN: u32 = 0x0008;
 const MOD_NOREPEAT: u32 = 0x4000;
 
-/// Parses human-readable shortcut strings like "Alt+Shift+V", "Ctrl+Alt+S", "Ctrl+F9".
-/// Requires at least one modifier key so normal typing/gaming keys cannot be hijacked.
+/// Parses human-readable shortcut strings like "Alt+Shift+V", "Ctrl+F9" or a single key like "F9".
+/// A single key is taken from every other app while VibeScroll runs; Settings says so next to it.
 pub fn parse_hotkey(raw: &str) -> Result<Option<ParsedHotkey>, String> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
@@ -47,9 +47,6 @@ pub fn parse_hotkey(raw: &str) -> Result<Option<ParsedHotkey>, String> {
         }
     }
 
-    if mods == 0 {
-        return Err("Shortcut must include Ctrl, Alt, or Shift".to_string());
-    }
     let key = vk.ok_or_else(|| "Shortcut is missing a key".to_string())?;
 
     Ok(Some(ParsedHotkey {
@@ -65,9 +62,16 @@ fn parse_vk(up: &str) -> Option<u32> {
             return Some(b as u32);
         }
     }
+    // Symbols and letters outside A-Z move with the keyboard layout, so Settings saves "label@keycode"
+    if let Some((_, code)) = up.split_once('@') {
+        return code.parse().ok().filter(|vk| (0x08..=0xFE).contains(vk));
+    }
+    if let Some(n) = up.strip_prefix("NUMPAD").and_then(|n| n.parse::<u32>().ok()) {
+        return (n <= 9).then_some(0x60 + n);
+    }
     if let Some(num) = up.strip_prefix('F') {
         if let Ok(n) = num.parse::<u32>() {
-            if (1..=12).contains(&n) {
+            if (1..=24).contains(&n) {
                 return Some(0x70 + (n - 1));
             }
         }
@@ -75,6 +79,13 @@ fn parse_vk(up: &str) -> Option<u32> {
     match up {
         "SPACE" => Some(0x20),
         "TAB" => Some(0x09),
+        "PAUSE" => Some(0x13),
+        "SCROLLLOCK" => Some(0x91),
+        "NUMPADMULTIPLY" => Some(0x6A),
+        "NUMPADADD" => Some(0x6B),
+        "NUMPADSUBTRACT" => Some(0x6D),
+        "NUMPADDECIMAL" => Some(0x6E),
+        "NUMPADDIVIDE" => Some(0x6F),
         "INSERT" | "INS" => Some(0x2D),
         "DELETE" | "DEL" => Some(0x2E),
         "HOME" => Some(0x24),
@@ -435,3 +446,24 @@ mod imp {
 }
 
 pub use imp::{set_game_mode, set_overlay_state, start_hotkey_service, update_hotkey};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn accepts_single_keys_and_combinations() {
+        let key = |raw: &str| parse_hotkey(raw).unwrap().map(|h| (h.modifiers & !MOD_NOREPEAT, h.vk));
+        assert_eq!(key(""), None);
+        assert_eq!(key("F9"), Some((0, 0x78)));
+        assert_eq!(key("V"), Some((0, 0x56)));
+        assert_eq!(key("Numpad0"), Some((0, 0x60)));
+        assert_eq!(key("NumpadAdd"), Some((0, 0x6B)));
+        assert_eq!(key("Alt+Shift+V"), Some((MOD_ALT | MOD_SHIFT, 0x56)));
+        assert_eq!(key("Ctrl+\u{d6}@192"), Some((MOD_CONTROL, 0xC0)));
+        assert!(parse_hotkey("X@999").is_err());
+        assert!(parse_hotkey("Shift").is_err());
+        assert!(parse_hotkey("Enter").is_err());
+        assert!(parse_hotkey("A+B").is_err());
+    }
+}

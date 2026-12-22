@@ -40,6 +40,7 @@
 - **Date:** 2026-12-21
 - **Decision:** Run `RegisterHotKey` / `GetMessageW` on a dedicated OS thread (`hotkey.rs`) that spawns work off the Tauri main thread and toggles a dedicated `boss_hidden` flag without mutating persisted config.
 - **Rationale:** Works reliably inside borderless/windowed games without anti-cheat issues (`WH_KEYBOARD_LL` avoided), adds zero external crate bloat, and guarantees the main thread never contends on `op_lock`.
+- **Single keys (2026-12-22):** A key without Ctrl/Alt/Shift is allowed. Windows then takes it from every other app, so Settings says so next to the shortcut. Keys come from the pressed virtual key, not from the US position; symbols and letters outside A-Z are saved as `label@keycode` because the label alone would depend on the active layout.
 
 ## ADR-009: Free Standalone Mode as Default with Optional AI Coding Mode
 - **Date:** 2026-12-21
@@ -71,7 +72,7 @@
 - **Rationale:** Measured on 2026-12-22 (private working set): the app itself uses 4 MB, YouTube about 380 MB, TikTok about 560 MB, right after switching from YouTube to TikTok 723 MB in full mode against 558 MB in saver mode. The memory belongs to the sites' pages, so loading fewer of them is the only saving that does not cost smoothness.
 
 ## ADR-018: Saver Mode Collects Garbage And Closes Pages Behind The Bubble
-- **Decision:** In saver mode only: after 6 videos and 2.5 s without scrolling the page's garbage is collected through DevTools `HeapProfiler.collectGarbage`; a bubble that stays for 20 s closes every page. Full mode is untouched.
+- **Decision:** In saver mode only: after 6 videos and 2.5 s without scrolling the page's garbage is collected through DevTools `HeapProfiler.collectGarbage`; shrinking to the bubble closes every page at once (first version: after 20 s; changed on user request). Full mode is untouched.
 - **Rationale:** Measured on YouTube, 2026-12-22 (private working set): 40 videos grew the app from 534 to 630 MB, one collection brought it to 421 MB. With this decision 40 videos end at 416 MB, at the cost of one frame of about 50 ms per collection. Behind the bubble 4 MB remain instead of 271, and a video plays again about 2 s after reopening. A lower heap limit was rejected because constant collection makes scrolling stutter; a resolution cap was dropped because YouTube and TikTok already serve 720p at this window size.
 
 ## ADR-016: Read-Only Instagram Watch For The Friends Badge

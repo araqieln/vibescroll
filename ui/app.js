@@ -31,7 +31,8 @@ const I18N = {
     platformsHint: 'Üst çubukta bu sırayla görünür.',
     hotkeyTitle: 'Gizle / göster kısayolu',
     hotkeySub: 'Oyunda ve başka uygulamalarda da çalışır',
-    hotkeyPress: 'Tuşlara bas…',
+    hotkeySingle: 'Tek tuş: {key} artık başka programlarda çalışmaz',
+    hotkeyPress: 'Tuşa bas…',
     hotkeyNone: 'Atanmadı',
     btnClear: 'Temizle',
     defaultVolume: 'Ses',
@@ -174,7 +175,8 @@ const I18N = {
     platformsHint: 'The top bar shows them in this order.',
     hotkeyTitle: 'Hide / show shortcut',
     hotkeySub: 'Works inside games and other apps too',
-    hotkeyPress: 'Press keys…',
+    hotkeySingle: 'Single key: {key} no longer works in other apps',
+    hotkeyPress: 'Press a key…',
     hotkeyNone: 'Not set',
     btnClear: 'Clear',
     defaultVolume: 'Volume',
@@ -317,7 +319,8 @@ const I18N = {
     platformsHint: 'In dieser Reihenfolge in der oberen Leiste.',
     hotkeyTitle: 'Tastenkürzel zum Ausblenden',
     hotkeySub: 'Funktioniert auch in Spielen und anderen Apps',
-    hotkeyPress: 'Tasten drücken…',
+    hotkeySingle: 'Einzelne Taste: {key} funktioniert in anderen Apps nicht mehr',
+    hotkeyPress: 'Taste drücken…',
     hotkeyNone: 'Nicht gesetzt',
     btnClear: 'Löschen',
     defaultVolume: 'Lautstärke',
@@ -459,6 +462,7 @@ const I18N = {
     platformsHint: '上部バーにこの順で表示されます。',
     hotkeyTitle: '表示 / 非表示ショートカット',
     hotkeySub: 'ゲームや他のアプリの使用中も使えます',
+    hotkeySingle: '単独キー：{key} は他のアプリでは使えなくなります',
     hotkeyPress: 'キーを押してください…',
     hotkeyNone: '未設定',
     btnClear: 'クリア',
@@ -601,6 +605,7 @@ const els = {
   portVal: document.getElementById('portVal'),
   platformList: document.getElementById('platformList'),
   hotkeyRecorder: document.getElementById('hotkeyRecorder'),
+  hotkeySub: document.getElementById('hotkeySub'),
   btnClearHotkey: document.getElementById('btnClearHotkey'),
   volumeSlider: document.getElementById('volumeSlider'),
   gameMode: document.getElementById('gameMode'),
@@ -1030,6 +1035,10 @@ async function loadUpdateStatus(refresh) {
   renderUpdate();
 }
 
+function hotkeyLabel(raw) {
+  return raw.replace(/@\d+$/, '');
+}
+
 function renderHotkeyBox() {
   if (!cfg || !els.hotkeyRecorder) return;
   const d = dict();
@@ -1037,8 +1046,10 @@ function renderHotkeyBox() {
   if (recordingHotkey) {
     els.hotkeyRecorder.textContent = d.hotkeyPress;
   } else {
-    els.hotkeyRecorder.textContent = cfg.hotkey ? cfg.hotkey : d.hotkeyNone;
+    els.hotkeyRecorder.textContent = cfg.hotkey ? hotkeyLabel(cfg.hotkey) : d.hotkeyNone;
   }
+  const single = cfg.hotkey && !cfg.hotkey.includes('+');
+  els.hotkeySub.textContent = single ? d.hotkeySingle.replace('{key}', hotkeyLabel(cfg.hotkey)) : d.hotkeySub;
 }
 
 function renderConfig() {
@@ -1294,16 +1305,19 @@ function formatKeyEvent(ev) {
   if (ev.shiftKey) mods.push('Shift');
   if (ev.metaKey) mods.push('Win');
 
-  const ignore = ['Control', 'Alt', 'Shift', 'Meta', 'OS', 'Dead', 'Process'];
+  const ignore = ['Control', 'Alt', 'Shift', 'Meta', 'OS', 'Process'];
   if (ignore.includes(ev.key)) return null;
-  if (mods.length === 0) return null;
 
+  // On Windows keyCode is the virtual key of the active layout, ev.code is the US position
   let keyName = ev.key;
-  if (ev.code && ev.code.startsWith('Key')) keyName = ev.code.slice(3);
-  else if (ev.code && ev.code.startsWith('Digit')) keyName = ev.code.slice(5);
-  else if (/^F([1-9]|1[0-2])$/i.test(ev.key)) keyName = ev.key.toUpperCase();
+  if (/^[A-Z0-9]$/.test(String.fromCharCode(ev.keyCode))) keyName = String.fromCharCode(ev.keyCode);
+  else if (ev.keyCode >= 96 && ev.keyCode <= 111) keyName = ev.code; // Numpad0, NumpadAdd…
   else if (ev.key === ' ') keyName = 'Space';
-  else if (keyName.length === 1) keyName = keyName.toUpperCase();
+  else if (keyName.length === 1 || keyName === 'Dead') {
+    // Symbols and letters like Ö: "label@keycode", because the label alone depends on the layout
+    const label = { '+': 'Plus', i: 'İ', ß: 'ß', Dead: ev.code }[keyName] || keyName.toUpperCase();
+    keyName = `${label}@${ev.keyCode}`;
+  }
 
   return [...mods, keyName].join('+');
 }
@@ -1329,7 +1343,7 @@ window.addEventListener('keydown', async (ev) => {
   if (updated) {
     cfg = updated;
     renderConfig();
-    setFooter(`${dict().applied}: ${combo}`, 'ok');
+    setFooter(`${dict().applied}: ${hotkeyLabel(combo)}`, 'ok');
   } else {
     renderHotkeyBox();
   }
