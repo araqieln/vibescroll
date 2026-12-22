@@ -532,6 +532,38 @@
       margin-right: 0 !important;
       left: 0 !important;
       right: 0 !important;
+    /* Instagram & TikTok: every box between the panel and its scrolling list grows with the panel */
+    html.vs-comment-open [data-vs-comment-sheet="1"][data-vs-fill="box"] {
+      overflow: hidden !important;
+    }
+    html.vs-comment-open [data-vs-fill="box"] {
+      display: flex !important;
+      flex-direction: column !important;
+      align-items: stretch !important;
+      justify-content: flex-start !important;
+    }
+    html.vs-comment-open [data-vs-fill="box"] > * {
+      flex-shrink: 0 !important;
+    }
+    html.vs-comment-open [data-vs-comment-sheet="1"] [data-vs-fill] {
+      position: relative !important;
+      inset: auto !important;
+      flex: 1 1 0 !important;
+      width: 100% !important;
+      min-width: 0 !important;
+      max-width: none !important;
+      height: auto !important;
+      min-height: 0 !important;
+      max-height: none !important;
+      margin: 0 !important;
+      transform: none !important;
+      border-radius: 0 !important;
+      box-sizing: border-box !important;
+    }
+    html.vs-comment-open [data-vs-comment-sheet="1"] [data-vs-fill="scroll"] {
+      overflow-y: auto !important;
+      overflow-x: hidden !important;
+    }
       transform: none !important;
       border-radius: 0 !important;
       box-sizing: border-box !important;
@@ -1153,6 +1185,7 @@
       closeOpenSiteDialogs();
     });
     shadow.appendChild(btn);
+    if (state.markedSheet.size) clearSheetFill();
     document.body.appendChild(host);
     return host;
   }
@@ -1164,6 +1197,28 @@
     state.markedSheet = applyDiff(state.markedSheet, new Set(), 'data-vs-comment-sheet');
     state.markedSheetPath = applyDiff(state.markedSheetPath, new Set(), 'data-vs-sheet-path');
     document.documentElement?.classList.remove('vs-comment-open');
+  /** Marks the boxes from the sheet down to its scrolling comment list, whatever the site calls them. */
+  function fillCommentSheet(sheet) {
+    if (hostKind() === 'yt') return;
+    if (sheet.querySelector('[data-vs-fill="scroll"]')) return;
+    let list = null;
+    for (const el of sheet.querySelectorAll('div, ul, section')) {
+      if (el.clientHeight < 120 || el.clientHeight <= (list?.clientHeight || 0)) continue;
+      if (/auto|scroll/.test(getComputedStyle(el).overflowY)) list = el;
+    }
+    clearSheetFill();
+    if (!list) return;
+    list.setAttribute('data-vs-fill', 'scroll');
+    for (let el = list.parentElement; el; el = el.parentElement) {
+      el.setAttribute('data-vs-fill', 'box');
+      if (el === sheet) break;
+    }
+  }
+
+  function clearSheetFill() {
+    document.querySelectorAll('[data-vs-fill]').forEach((el) => el.removeAttribute('data-vs-fill'));
+  }
+
     if (state.stageVideo && state.stageVideo.isConnected) {
       markPathForVideos([state.stageVideo]);
     }
@@ -1185,6 +1240,7 @@
     while (cur && cur !== document.body && cur !== document.documentElement) {
       cur.removeAttribute('data-vs-away');
       state.markedAway.delete(cur);
+    fillCommentSheet(sheet);
       nextPath.add(cur);
       cur = cur.parentElement;
     }
