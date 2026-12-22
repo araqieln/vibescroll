@@ -24,6 +24,7 @@
 | `BUBBLE_CLOSE_AFTER` | `20` s | Saver mode: pages behind the bubble close after this |
 | `BUBBLE_DIAMETER` | `68` | Logical pixels of the floating mascot bubble |
 | `FRIENDS_WATCH_EVERY` | `300` s | Instagram inbox check while the player or bubble is on screen; `30` min after 3 failures |
+| `CHECK_EVERY` | `24` h | Update check on GitHub, first one `30` s after start; installed copies only |
 | `HOOK_CLIENT_TIMEOUT_MS` | `250` | Max wait in `hooks/vibescroll-hook.py` before failing open / auto-launching |
 
 ## Supported Platforms

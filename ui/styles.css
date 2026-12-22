@@ -200,6 +200,14 @@ svg {
   color: var(--signal);
 }
 
+.nav-dot {
+  width: 7px;
+  height: 7px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: var(--signal);
+}
+
 .sidebar-actions {
   margin-top: auto;
   display: flex;
@@ -439,6 +447,7 @@ html[data-surface="paper"] .screen-map {
   background: var(--panel-hover);
 }
 
+.btn-primary:disabled,
 .btn-ghost:disabled {
   opacity: 0.4;
   cursor: default;

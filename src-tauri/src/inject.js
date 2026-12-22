@@ -32,6 +32,7 @@
       friendsTitle: 'Arkadaşlardan gelen DM videoları',
       markWatched: 'İzledim',
       minimize: 'Küçült (yüzen simge)',
+      settingsUpdate: 'Ayarlar: yeni sürüm hazır',
       refreshFeed: 'Akışı yenile',
       quit: 'Tamamen kapat',
       quitConfirm: 'Kapatmak için tekrar bas',
@@ -62,6 +63,7 @@
       friendsTitle: 'Videos sent by friends via DM',
       markWatched: 'Watched',
       minimize: 'Shrink to floating icon',
+      settingsUpdate: 'Settings: new version ready',
       refreshFeed: 'Refresh feed',
       quit: 'Quit completely',
       quitConfirm: 'Click again to quit',
@@ -92,6 +94,7 @@
       friendsTitle: 'DM-Videos von Freunden',
       markWatched: 'Gesehen',
       minimize: 'Zum schwebenden Symbol verkleinern',
+      settingsUpdate: 'Einstellungen: neue Version bereit',
       refreshFeed: 'Feed neu laden',
       quit: 'Ganz beenden',
       quitConfirm: 'Zum Beenden erneut klicken',
@@ -122,6 +125,7 @@
       friendsTitle: '友達からDMで届いた動画',
       markWatched: '視聴済み',
       minimize: 'アイコンに縮小',
+      settingsUpdate: '設定：新しいバージョンがあります',
       refreshFeed: 'フィードを更新',
       quit: '完全に終了',
       quitConfirm: 'もう一度押すと終了',
@@ -149,6 +153,7 @@
       : [typeof init.panePlatform === 'string' && init.panePlatform ? init.panePlatform : 'instagram'],
     isAudioOwner: typeof init.isAudioOwner === 'boolean' ? init.isAudioOwner : true,
     aiMode: Boolean(init.aiMode),
+    updateReady: Boolean(init.updateReady),
     saverMode: Boolean(init.saverMode),
     // Close to the limit: loading the page leaves the first pile behind
     videosSinceTrim: 5,
@@ -2881,7 +2886,7 @@
     state.hudEls.saveBtn.title = tHud('save');
     state.hudEls.repostBtn.title = tHud('repost');
     state.hudEls.shareBtn.title = tHud('share');
-    state.hudEls.gearBtn.title = tHud('settings');
+    state.hudEls.gearBtn.title = tHud(state.updateReady ? 'settingsUpdate' : 'settings');
     state.hudEls.hideBtn.title = tHud('hide');
     state.hudEls.refreshBtn.title = tHud('refreshFeed');
     syncMascotMenu();
@@ -3205,6 +3210,19 @@
         #miniBtn { border: 1.5px solid var(--vs-accent, #f472b6); overflow: hidden; }
         #miniBtn img { width: 100%; height: 100%; object-fit: cover; display: block; }
         #quitBtn.armed { background: #ef4444; color: #ffffff; }
+        /* A newer version is waiting in Settings */
+        .menu[data-update="1"]::before,
+        .menu[data-update="1"] #gearBtn::after {
+          content: "";
+          position: absolute;
+          width: 8px;
+          height: 8px;
+          border-radius: 50%;
+          background: var(--vs-accent, #f472b6);
+        }
+        .menu[data-update="1"]::before { top: 1px; right: 1px; z-index: 1; }
+        #gearBtn { position: relative; }
+        .menu[data-update="1"] #gearBtn::after { top: 2px; right: 2px; }
         svg {
           width: 15px;
           height: 15px;
@@ -3323,6 +3341,7 @@
     // One menu per window, on the leftmost video pane
     const owner = state.activePanes.find((p) => p !== 'friends') || currentPlatformKey();
     state.menuHost.hidden = owner !== currentPlatformKey();
+    state.menuHost.shadowRoot.querySelector('.menu').dataset.update = state.updateReady ? '1' : '0';
     for (const [id, key] of [['miniBtn', 'minimize'], ['quitBtn', 'quit']]) {
       const btn = state.menuHost.shadowRoot.getElementById(id);
       btn.title = tHud(key);
@@ -4823,6 +4842,7 @@
       if (patch.friendsMeta !== undefined) state.friendsMeta = patch.friendsMeta;
       if (typeof patch.isAudioOwner === 'boolean') state.isAudioOwner = patch.isAudioOwner;
       if (typeof patch.aiMode === 'boolean') state.aiMode = patch.aiMode;
+      if (typeof patch.updateReady === 'boolean') state.updateReady = patch.updateReady;
       if (typeof patch.saverMode === 'boolean') state.saverMode = patch.saverMode;
       if (typeof patch.multiStream === 'boolean') state.multiStream = patch.multiStream;
       if (typeof patch.friendsEnabled === 'boolean') state.friendsEnabled = patch.friendsEnabled;

@@ -7,6 +7,7 @@ mod hotkey;
 mod overlay;
 mod server;
 mod state;
+mod updates;
 mod win_focus;
 
 use config::{load_config, AppConfig, AppMode, Platform};
@@ -235,6 +236,19 @@ async fn capture_gamepad_button() -> Result<Option<String>, String> {
 }
 
 #[tauri::command]
+async fn update_status(app: AppHandle, refresh: bool) -> Result<updates::UpdateStatus, String> {
+    if refresh {
+        updates::check(&app).await?;
+    }
+    Ok(updates::status(&app))
+}
+
+#[tauri::command]
+async fn install_update(app: AppHandle) -> Result<(), String> {
+    updates::install(&app).await
+}
+
+#[tauri::command]
 async fn ai_tools_status() -> Result<Vec<ai_tools::ToolStatus>, String> {
     Ok(ai_tools::status())
 }
@@ -434,12 +448,15 @@ pub fn run() {
     if let Some(code) = ai_tools::run_cli(&args) {
         std::process::exit(code);
     }
+    let updated = args.iter().any(|a| a == updates::UPDATED_ARG);
     let initial_busy = args
         .iter()
-        .find_map(|a| a.strip_prefix("--initial-busy=").map(|s| s.to_string()));
-    let open_settings_on_start = args.iter().any(|a| a == "--settings");
+        .find_map(|a| a.strip_prefix("--initial-busy=").map(|s| s.to_string()))
+        .filter(|_| !updated);
+    let open_settings_on_start = updated || args.iter().any(|a| a == "--settings");
 
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(move |app| {
             let cfg = load_config(app.handle());
             let quit_marker = config::quit_marker_path(app.handle());
@@ -458,6 +475,7 @@ pub fn run() {
 
             app.manage(shared.clone());
             app.manage(friends_store);
+            app.manage(updates::AvailableUpdate::default());
             shared.spawn_watchdog(app.handle().clone());
             spawn_hook_server(
                 app.handle().clone(),
@@ -474,6 +492,7 @@ pub fn run() {
             );
             gamepad::start_gamepad_service(app.handle().clone(), shared.clone());
             overlay::start_friends_watch(app.handle());
+            updates::start_update_checks(app.handle());
             setup_tray(app.handle())?;
 
             if !onboarded {
@@ -517,6 +536,8 @@ pub fn run() {
             list_monitors,
             capture_gamepad_button,
             create_shortcuts,
+            update_status,
+            install_update,
             ai_tools_status,
             set_ai_tool,
             minimize_player,

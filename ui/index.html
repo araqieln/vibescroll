@@ -74,6 +74,7 @@
             <button class="nav-item" data-tab="general" role="tab" aria-selected="false" aria-controls="tab-general" type="button">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
               <span data-i18n="tabGeneral">Genel</span>
+              <span class="nav-dot hidden" id="updateDot"></span>
             </button>
           </nav>
 
@@ -340,6 +341,13 @@
           <section class="group">
             <h2 data-i18n="grpApp">Uygulama</h2>
             <div class="rows">
+            <div class="row">
+              <span class="row-text">
+                <span class="row-title" id="versionTitle"></span>
+                <span class="row-sub" id="versionSub"></span>
+              </span>
+              <button class="btn-ghost" id="btnUpdate" type="button"></button>
+            </div>
             <div class="row">
               <span class="row-text">
                 <span class="row-title" data-i18n="makeShortcuts">Kısayol</span>

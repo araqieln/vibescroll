@@ -19,6 +19,7 @@ serde = { version = "1", features = ["derive"] }
 # preserve_order: AI tool settings are rewritten without reshuffling the user's keys
 serde_json = { version = "1", features = ["preserve_order"] }
 tiny_http = "0.12"
+tauri-plugin-updater = "2"
 
 # Same versions Tauri already pulls in; used for the WebView2 memory hint
 [target.'cfg(target_os = "windows")'.dependencies]

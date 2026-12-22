@@ -121,6 +121,15 @@ const I18N = {
     toolRemove: 'Kaldır',
     toolMissing: 'Bu bilgisayarda bulunamadı',
     toolCodex: 'Bağlı. Codex içinde /hooks yazıp bir kez onayla.',
+    version: 'Sürüm',
+    updNone: 'Güncel',
+    updIdle: 'GitHub’daki son sürümle karşılaştırır',
+    updReady: 'Yeni sürüm hazır:',
+    updChecking: 'Denetleniyor…',
+    updLoading: 'İndiriliyor',
+    updCheck: 'Denetle',
+    updInstall: 'Güncelle',
+    updFailed: 'Sürüm denetlenemedi. İnternetini kontrol et.',
     corners: {
       'bottom-right': 'Sağ alt',
       'bottom-left': 'Sol alt',
@@ -255,6 +264,15 @@ const I18N = {
     toolRemove: 'Remove',
     toolMissing: 'Not found on this computer',
     toolCodex: 'Connected. Type /hooks in Codex and approve it once.',
+    version: 'Version',
+    updNone: 'Up to date',
+    updIdle: 'Compares with the latest version on GitHub',
+    updReady: 'New version ready:',
+    updChecking: 'Checking…',
+    updLoading: 'Downloading',
+    updCheck: 'Check',
+    updInstall: 'Update',
+    updFailed: 'Could not check for a new version. Check your connection.',
     corners: {
       'bottom-right': 'Bottom right',
       'bottom-left': 'Bottom left',
@@ -389,6 +407,15 @@ const I18N = {
     toolRemove: 'Entfernen',
     toolMissing: 'Auf diesem Computer nicht gefunden',
     toolCodex: 'Verbunden. In Codex /hooks eingeben und einmal bestätigen.',
+    version: 'Version',
+    updNone: 'Aktuell',
+    updIdle: 'Vergleicht mit der neuesten Version auf GitHub',
+    updReady: 'Neue Version bereit:',
+    updChecking: 'Wird geprüft…',
+    updLoading: 'Wird geladen',
+    updCheck: 'Prüfen',
+    updInstall: 'Aktualisieren',
+    updFailed: 'Prüfung nicht möglich. Bitte die Internetverbindung prüfen.',
     corners: {
       'bottom-right': 'Unten rechts',
       'bottom-left': 'Unten links',
@@ -522,6 +549,15 @@ const I18N = {
     toolRemove: '解除',
     toolMissing: 'このパソコンに見つかりません',
     toolCodex: '接続済み。Codexで /hooks と入力し、一度承認してください。',
+    version: 'バージョン',
+    updNone: '最新です',
+    updIdle: 'GitHubの最新版と比べます',
+    updReady: '新しいバージョン:',
+    updChecking: '確認中…',
+    updLoading: 'ダウンロード中',
+    updCheck: '確認',
+    updInstall: '更新',
+    updFailed: '確認できませんでした。インターネット接続を確認してください。',
     corners: {
       'bottom-right': '右下',
       'bottom-left': '左下',
@@ -599,6 +635,10 @@ const els = {
   sessionsVal: document.getElementById('sessionsVal'),
   lastEventVal: document.getElementById('lastEventVal'),
   toolList: document.getElementById('toolList'),
+  updateDot: document.getElementById('updateDot'),
+  versionTitle: document.getElementById('versionTitle'),
+  versionSub: document.getElementById('versionSub'),
+  btnUpdate: document.getElementById('btnUpdate'),
   footerMsg: document.getElementById('footerMsg'),
 };
 
@@ -610,6 +650,8 @@ let recordingHotkey = false;
 let recordingGamepad = false;
 let monitors = [];
 let aiTools = [];
+/** `phase`: idle, checking, checked, failed or loading */
+let update = { current: '', available: null, phase: 'idle', percent: 0 };
 let forceOnboarding = false;
 
 function dict() {
@@ -665,6 +707,7 @@ function applyTranslations() {
   renderOnboardingCards();
   renderPlatformList();
   renderToolList();
+  renderUpdate();
   renderHotkeyBox();
   if (lastSnap) renderStatus(lastSnap);
 }
@@ -955,6 +998,38 @@ function renderToolList() {
   );
 }
 
+function renderUpdate() {
+  const d = dict();
+  const { current, available, phase, percent } = update;
+  els.updateDot.classList.toggle('hidden', !available);
+  els.versionTitle.textContent = `${d.version} ${current}`;
+  els.versionSub.textContent =
+    phase === 'loading' ? `${d.updLoading} ${percent}%`
+    : phase === 'checking' ? d.updChecking
+    : phase === 'failed' ? d.updFailed
+    : available ? `${d.updReady} ${available}`
+    : phase === 'checked' ? d.updNone
+    : d.updIdle;
+  els.btnUpdate.textContent = available ? d.updInstall : d.updCheck;
+  els.btnUpdate.className = available ? 'btn-primary' : 'btn-ghost';
+  els.btnUpdate.disabled = phase === 'loading' || phase === 'checking';
+}
+
+async function loadUpdateStatus(refresh) {
+  if (update.phase === 'loading' || update.phase === 'checking') return;
+  if (refresh) {
+    update.phase = 'checking';
+    renderUpdate();
+  }
+  try {
+    const status = await getInvoke()('update_status', { refresh });
+    update = { ...update, ...status, phase: refresh ? 'checked' : update.phase };
+  } catch (_) {
+    update.phase = 'failed';
+  }
+  renderUpdate();
+}
+
 function renderHotkeyBox() {
   if (!cfg || !els.hotkeyRecorder) return;
   const d = dict();
@@ -1182,6 +1257,20 @@ els.btnShortcuts.addEventListener('click', async () => {
   }
 });
 
+els.btnUpdate.addEventListener('click', async () => {
+  if (!update.available) {
+    loadUpdateStatus(true);
+    return;
+  }
+  update.phase = 'loading';
+  update.percent = 0;
+  renderUpdate();
+  // On success the app closes here and the installer opens the new version
+  await call('install_update');
+  update.phase = 'idle';
+  renderUpdate();
+});
+
 let quitArmed = null;
 els.btnQuit.addEventListener('click', () => {
   if (quitArmed) {
@@ -1291,6 +1380,7 @@ async function reloadConfig() {
   ]);
   monitors = screens || [];
   aiTools = tools || [];
+  loadUpdateStatus(false);
   // A slider change still waiting to be saved wins over the stored value
   if (fresh && !saveTimer) {
     cfg = fresh;
@@ -1305,6 +1395,10 @@ async function boot() {
 
   const listen = getListen();
   if (listen) {
+    listen('vibescroll:update-progress', (ev) => {
+      update.percent = ev.payload;
+      renderUpdate();
+    });
     listen('vibescroll:platform-connected', async (ev) => {
       const id = ev.payload;
       const fresh = await call('get_config');

@@ -85,3 +85,9 @@
 ## ADR-019: One Installer, No Python
 - **Decision:** Releases ship as a per-user NSIS `Setup.exe`. The exe is its own hook client and edits the AI tools' settings itself; the installer only asks and calls it.
 - **Rationale:** Building from source asked every user for Rust and hundreds of crates, and AI mode needed Python on top. Settings files of other programs are edited conservatively: unreadable JSON is left alone, key order is kept (`preserve_order`), a backup is written, and connect followed by disconnect restores the file byte for byte in tests. The started player must not inherit the hook's pipes, otherwise the AI tool would wait for it.
+
+## ADR-020: Signed In-App Updates From GitHub Releases
+- **Decision:** Installed copies read `latest.json` from the newest GitHub release and update themselves when the user presses the button. Nothing installs on its own.
+- **Rationale:** People who installed an exe have no other way to learn about a new version. The feature has to be in the first release, because copies without it would need a manual update.
+- **Releasing:** Raise the version in `Cargo.toml` and `tauri.conf.json`, put the private key in the clipboard, run `scripts/release.ps1`, then publish `Setup.exe` and `latest.json` together. A release without `latest.json` breaks update checks until the next one. The private key is not in the repository; losing it means existing users can no longer be updated.
+- **Checked:** On 2026-12-22 a separately named test build updated itself from 0.4.0 to 0.4.1 and reopened Settings; a download with the wrong signature was refused.

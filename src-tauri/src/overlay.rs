@@ -500,12 +500,13 @@ fn spawn_friends_slot(
     );
     let start_hidden = prewarm_hidden || !app.state::<SharedState>().should_still_show();
     let boot = format!(
-        "window.__VIBESCROLL_INIT__ = {{ panePlatform: \"friends\", friendsMode: true, friendsMeta: {}, friendsUnread: {}, visiblePlatforms: {}, activePanes: {}, isAudioOwner: true, aiMode: {}, saverMode: {}, multiStream: {}, friendsEnabled: {}, autoScroll: {}, unmuteOnShow: {}, alwaysOpen: {}, volume: {}, playbackRate: {}, accentHex: {:?}, language: {:?}, logoDataUri: {:?}, startHidden: {} }};\n{}",
+        "window.__VIBESCROLL_INIT__ = {{ panePlatform: \"friends\", friendsMode: true, friendsMeta: {}, friendsUnread: {}, visiblePlatforms: {}, activePanes: {}, isAudioOwner: true, aiMode: {}, updateReady: {}, saverMode: {}, multiStream: {}, friendsEnabled: {}, autoScroll: {}, unmuteOnShow: {}, alwaysOpen: {}, volume: {}, playbackRate: {}, accentHex: {:?}, language: {:?}, logoDataUri: {:?}, startHidden: {} }};\n{}",
         meta,
         snap.unread,
         switcher_json(cfg),
         active_panes_json(active_panes),
         cfg.is_ai_mode(),
+        crate::updates::is_ready(app),
         cfg.saver_mode,
         cfg.multi_on(),
         cfg.friends_on(),
@@ -745,12 +746,13 @@ fn ensure_pane_webview(
     let platform = pane.as_platform().unwrap_or(Platform::Instagram);
     let url = Url::parse(platform.feed_url()).map_err(|e| format!("Invalid URL: {e}"))?;
     let boot = format!(
-        "window.__VIBESCROLL_INIT__ = {{ panePlatform: {:?}, friendsMode: false, friendsMeta: null, friendsUnread: {}, visiblePlatforms: {}, activePanes: {}, isAudioOwner: true, aiMode: {}, saverMode: {}, multiStream: {}, friendsEnabled: {}, autoScroll: {}, unmuteOnShow: {}, alwaysOpen: {}, volume: {}, playbackRate: {}, accentHex: {:?}, language: {:?}, logoDataUri: {:?}, startHidden: {} }};\n{}",
+        "window.__VIBESCROLL_INIT__ = {{ panePlatform: {:?}, friendsMode: false, friendsMeta: null, friendsUnread: {}, visiblePlatforms: {}, activePanes: {}, isAudioOwner: true, aiMode: {}, updateReady: {}, saverMode: {}, multiStream: {}, friendsEnabled: {}, autoScroll: {}, unmuteOnShow: {}, alwaysOpen: {}, volume: {}, playbackRate: {}, accentHex: {:?}, language: {:?}, logoDataUri: {:?}, startHidden: {} }};\n{}",
         platform.id(),
         unread,
         switcher_json(cfg),
         active_panes_json(active_panes),
         cfg.is_ai_mode(),
+        crate::updates::is_ready(app),
         cfg.saver_mode,
         cfg.multi_on(),
         cfg.friends_on(),
@@ -998,12 +1000,13 @@ fn sync_js_flags_on_webview(
         "null".to_string()
     };
     let script = format!(
-        "window.__VIBESCROLL__?.syncState({{ visiblePlatforms: {}, activePanes: {}, friendsUnread: {}, friendsMeta: {}, isAudioOwner: true, aiMode: {}, saverMode: {}, multiStream: {}, friendsEnabled: {}, autoScroll: {}, unmuteOnShow: {}, alwaysOpen: {}, {}playbackRate: {}, accentHex: {:?}, language: {:?} }});",
+        "window.__VIBESCROLL__?.syncState({{ visiblePlatforms: {}, activePanes: {}, friendsUnread: {}, friendsMeta: {}, isAudioOwner: true, aiMode: {}, updateReady: {}, saverMode: {}, multiStream: {}, friendsEnabled: {}, autoScroll: {}, unmuteOnShow: {}, alwaysOpen: {}, {}playbackRate: {}, accentHex: {:?}, language: {:?} }});",
         switcher_json(cfg),
         active_panes_json(active_panes),
         unread,
         fmeta,
         cfg.is_ai_mode(),
+        crate::updates::is_ready(app),
         cfg.saver_mode,
         cfg.multi_on(),
         cfg.friends_on(),

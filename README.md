@@ -37,7 +37,7 @@ VibeScroll gives you a dedicated native desktop mini-player:
 
 ## Quick Start
 
-1. Download **`VibeScroll_x.y.z_x64-setup.exe`** from the [latest release](https://github.com/araqieln/vibescroll/releases/latest) (about 5 MB, Windows 10/11).
+1. Download **`VibeScroll_x.y.z_x64-setup.exe`** from the [latest release](https://github.com/araqieln/vibescroll/releases/latest) (about 7 MB, Windows 10/11).
 2. Run it. No administrator rights, Rust, Node or Python needed.
 
 The installer is not code-signed yet, so Windows may show "Windows protected your PC". Choose **More info → Run anyway**.
@@ -81,6 +81,7 @@ On first launch, VibeScroll opens the **Account Setup** screen:
 | **Game Controller** | Assign one controller button in Settings: press for the next video, hold for the previous one. The game receives the button too, so pick one it does not use. |
 | **Refresh & Quit** | The bottom bar has a refresh button (brand-new feed behind the loading screen). Quit sits in the mascot menu, takes two clicks, and harness hooks respect it. |
 | **Mascot Menu** | Only the mascot is visible on the left edge. Click it to shrink the player; hover it to unfold Settings, auto-scroll, the AI lock, hide and quit. |
+| **In-App Updates** | A small dot on the mascot and in Settings shows that a new version is out. **Settings → General → Update** downloads, verifies and installs it; settings and sign-ins stay. |
 | **Platform Manager & Onboarding** | Guided first-run setup with automatic session cookie detection. Only connected & visible platforms appear in the top bar, in your exact chosen order. |
 | **Fixed-Resolution Mini Window** | Non-resizable (`resizable: false`) borderless window sized strictly by your Scale % and active pane count, with automatic monitor-width clamping so 2–3 panes never overflow off-screen. |
 | **Global Hide / Show Hotkey** | Native Win32 `RegisterHotKey` boss key (default `Alt+Shift+V`, customizable in Settings) works even inside games — mutes & pauses every stream immediately and restores the exact same layout on the next press. |
@@ -121,7 +122,8 @@ Codex asks for approval once: type `/hooks` in Codex. The Python scripts in [`ho
 - **Isolated IPC:** Only the local Settings window and the local Friends completion page (`friends-done.html`) have Tauri IPC access; external video sites inside player panes have zero access to native commands.
 - **Local-only storage:** Cookies, sessions, `friends_seen.json`, and atomic `config.json` stay strictly in your OS app-data directories (`%LOCALAPPDATA%\dev.vibescroll.app` and `%APPDATA%\dev.vibescroll.app`).
 - **On-demand input hooks:** Global hide/show uses standard Win32 `RegisterHotKey` (never `WH_KEYBOARD_LL`); Game Mode installs its `WH_MOUSE_LL` scroll listener only while explicitly enabled in Settings and unhooks it immediately when turned off.
-- **Zero telemetry:** No analytics, no tracking, no external backend.
+- **Zero telemetry:** No analytics, no tracking, no backend of ours. The installed version asks GitHub once a day whether a newer release exists; copies built from source do not.
+- **Signed updates:** An update is installed only if it was signed with the project's private key.
 
 ---
 
