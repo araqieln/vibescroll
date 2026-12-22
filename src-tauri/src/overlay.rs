@@ -350,6 +350,31 @@ fn active_panes_json(panes: &[PaneId]) -> String {
     serde_json::to_string(&ids).unwrap_or_else(|_| "[]".to_string())
 }
 
+/// Hidden pages keep their full caches by default; "low" lets WebView2 release them.
+/// Visible panes always run at the normal level so scrolling stays smooth.
+fn set_low_memory(wv: &Webview, low: bool) {
+    #[cfg(target_os = "windows")]
+    let _ = wv.with_webview(move |platform| unsafe {
+        use webview2_com::Microsoft::Web::WebView2::Win32::{
+            ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW,
+            COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
+        };
+        use windows_core::Interface;
+        // Older WebView2 runtimes lack this interface; the hint is optional
+        if let Ok(core) = platform
+            .controller()
+            .CoreWebView2()
+            .and_then(|c| c.cast::<ICoreWebView2_19>())
+        {
+            let _ = core.SetMemoryUsageTargetLevel(if low {
+                COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW
+            } else {
+                COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL
+            });
+        }
+    });
+}
+
 fn friends_meta_json(app: &AppHandle) -> String {
     let store = app.state::<FriendsStore>();
     let snap = store.snapshot();
@@ -455,12 +480,14 @@ fn spawn_friends_slot(
     );
     let start_hidden = prewarm_hidden || !app.state::<SharedState>().should_still_show();
     let boot = format!(
-        "window.__VIBESCROLL_INIT__ = {{ panePlatform: \"friends\", friendsMode: true, friendsMeta: {}, friendsUnread: {}, visiblePlatforms: {}, activePanes: {}, isAudioOwner: true, aiMode: {}, autoScroll: {}, unmuteOnShow: {}, alwaysOpen: {}, volume: {}, playbackRate: {}, accentHex: {:?}, language: {:?}, logoDataUri: {:?}, startHidden: {} }};\n{}",
+        "window.__VIBESCROLL_INIT__ = {{ panePlatform: \"friends\", friendsMode: true, friendsMeta: {}, friendsUnread: {}, visiblePlatforms: {}, activePanes: {}, isAudioOwner: true, aiMode: {}, multiStream: {}, friendsEnabled: {}, autoScroll: {}, unmuteOnShow: {}, alwaysOpen: {}, volume: {}, playbackRate: {}, accentHex: {:?}, language: {:?}, logoDataUri: {:?}, startHidden: {} }};\n{}",
         meta,
         snap.unread,
         switcher_json(cfg),
         active_panes_json(active_panes),
         cfg.is_ai_mode(),
+        cfg.multi_on(),
+        cfg.friends_on(),
         cfg.auto_scroll,
         cfg.unmute_on_show,
         cfg.always_open,
@@ -684,6 +711,7 @@ fn ensure_pane_webview(
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .remove(&pane);
+        set_low_memory(&existing, false);
         let _ = existing.set_bounds(bounds);
         let _ = existing.show();
         return Ok(existing);
@@ -696,12 +724,14 @@ fn ensure_pane_webview(
     let platform = pane.as_platform().unwrap_or(Platform::Instagram);
     let url = Url::parse(platform.feed_url()).map_err(|e| format!("Invalid URL: {e}"))?;
     let boot = format!(
-        "window.__VIBESCROLL_INIT__ = {{ panePlatform: {:?}, friendsMode: false, friendsMeta: null, friendsUnread: {}, visiblePlatforms: {}, activePanes: {}, isAudioOwner: true, aiMode: {}, autoScroll: {}, unmuteOnShow: {}, alwaysOpen: {}, volume: {}, playbackRate: {}, accentHex: {:?}, language: {:?}, logoDataUri: {:?}, startHidden: {} }};\n{}",
+        "window.__VIBESCROLL_INIT__ = {{ panePlatform: {:?}, friendsMode: false, friendsMeta: null, friendsUnread: {}, visiblePlatforms: {}, activePanes: {}, isAudioOwner: true, aiMode: {}, multiStream: {}, friendsEnabled: {}, autoScroll: {}, unmuteOnShow: {}, alwaysOpen: {}, volume: {}, playbackRate: {}, accentHex: {:?}, language: {:?}, logoDataUri: {:?}, startHidden: {} }};\n{}",
         platform.id(),
         unread,
         switcher_json(cfg),
         active_panes_json(active_panes),
         cfg.is_ai_mode(),
+        cfg.multi_on(),
+        cfg.friends_on(),
         cfg.auto_scroll,
         cfg.unmute_on_show,
         cfg.always_open,
@@ -928,12 +958,14 @@ fn sync_js_flags_on_webview(
         "null".to_string()
     };
     let script = format!(
-        "window.__VIBESCROLL__?.syncState({{ visiblePlatforms: {}, activePanes: {}, friendsUnread: {}, friendsMeta: {}, isAudioOwner: true, aiMode: {}, autoScroll: {}, unmuteOnShow: {}, alwaysOpen: {}, {}playbackRate: {}, accentHex: {:?}, language: {:?} }});",
+        "window.__VIBESCROLL__?.syncState({{ visiblePlatforms: {}, activePanes: {}, friendsUnread: {}, friendsMeta: {}, isAudioOwner: true, aiMode: {}, multiStream: {}, friendsEnabled: {}, autoScroll: {}, unmuteOnShow: {}, alwaysOpen: {}, {}playbackRate: {}, accentHex: {:?}, language: {:?} }});",
         switcher_json(cfg),
         active_panes_json(active_panes),
         unread,
         fmeta,
         cfg.is_ai_mode(),
+        cfg.multi_on(),
+        cfg.friends_on(),
         cfg.auto_scroll,
         cfg.unmute_on_show,
         cfg.always_open,
@@ -1014,6 +1046,12 @@ fn reconcile_panes_locked(
         }
         if candidate == PaneId::Friends {
             close_all_friends_webviews(app);
+        } else if cfg.saver_mode {
+            close_and_wait(app, pane_label(candidate));
+            parked_map()
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .remove(&candidate);
         } else if let Some(wv) = app.get_webview(pane_label(candidate)) {
             let _ = wv.eval("window.__VIBESCROLL__?.pauseAndMute();");
             let _ = wv.hide();
@@ -1021,6 +1059,7 @@ fn reconcile_panes_locked(
                 position: PhysicalPosition::new(-4000, -4000).into(),
                 size: PhysicalSize::new(1, 1).into(),
             });
+            set_low_memory(&wv, true);
             parked_map()
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
@@ -1108,6 +1147,9 @@ pub fn trigger_friends_sync_async(app: &AppHandle) {
         let store = handle.state::<FriendsStore>();
         let shared = handle.state::<SharedState>();
         let cfg = shared.get_config();
+        if !cfg.friends_on() {
+            return;
+        }
         let ig_connected = cfg
             .platforms
             .iter()
@@ -1772,6 +1814,7 @@ pub fn show_overlay_sync(app: &AppHandle, focus: bool) -> Result<(), String> {
 
     for p in &active_panes {
         if let Some(wv) = get_pane_webview(app, *p) {
+            set_low_memory(&wv, false);
             let _ = wv.show();
             sync_js_flags_on_webview(app, &wv, *p, &cfg, &active_panes, false);
             let resume_js = format!(
@@ -1809,6 +1852,7 @@ fn hide_overlay_internal(app: &AppHandle, clear_manual: bool) {
         if let Some(wv) = get_pane_webview(app, p) {
             let _ = wv.eval("window.__VIBESCROLL__?.pauseAndMute();");
             let _ = wv.hide();
+            set_low_memory(&wv, true);
         }
     }
     for slot_label in FRIENDS_SLOT_LABELS {

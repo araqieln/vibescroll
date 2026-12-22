@@ -458,6 +458,10 @@ body {
   border-radius: 8px;
 }
 
+.segmented.cols-2 {
+  grid-template-columns: repeat(2, 1fr);
+}
+
 .segmented.cols-3 {
   grid-template-columns: repeat(3, 1fr);
 }

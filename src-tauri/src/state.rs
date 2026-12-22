@@ -211,8 +211,11 @@ impl SharedState {
                 .copied()
                 .filter(|p| st.active_panes.contains(p))
                 .collect();
-            if had_friends && next_panes.len() < 3 {
+            if had_friends && clean.friends_on() && next_panes.len() < 3 {
                 next_panes.push(PaneId::Friends);
+            }
+            if !clean.multi_on() {
+                next_panes.truncate(1);
             }
             if next_panes.is_empty() {
                 next_panes.push(PaneId::from_platform(clean.platform));
@@ -238,7 +241,11 @@ impl SharedState {
     pub fn add_pane(&self, app: &AppHandle, pane: PaneId) -> Vec<PaneId> {
         let (panes, changed) = {
             let mut st = self.lock_state();
-            if st.active_panes.contains(&pane) || st.active_panes.len() >= 3 {
+            if st.active_panes.contains(&pane)
+                || st.active_panes.len() >= 3
+                || !st.config.multi_on()
+                || (pane == PaneId::Friends && !st.config.friends_on())
+            {
                 (st.active_panes.clone(), false)
             } else {
                 let order: Vec<PaneId> = st
@@ -300,6 +307,9 @@ impl SharedState {
     pub fn switch_to_single_pane(&self, app: &AppHandle, pane: PaneId) {
         let persist_cfg = {
             let mut st = self.lock_state();
+            if pane == PaneId::Friends && !st.config.friends_on() {
+                return;
+            }
             st.active_panes = vec![pane];
             st.last_event = format!("pane:{}", pane.id());
             if let Some(p) = pane.as_platform() {

@@ -146,6 +146,10 @@ pub struct AppConfig {
     pub corner: Corner,
     /// Windows display name (e.g. `\\.\DISPLAY2`); empty = wherever the player already is.
     pub monitor: String,
+    /// Loads only the selected platform: no split view, no Friends tab, no parked panes.
+    pub saver_mode: bool,
+    pub multi_stream: bool,
+    pub friends_enabled: bool,
     pub auto_scroll: bool,
     pub unmute_on_show: bool,
     pub volume: f32,
@@ -176,6 +180,9 @@ impl Default for AppConfig {
             scale_percent: DEFAULT_SCALE_PERCENT,
             corner: Corner::BottomRight,
             monitor: String::new(),
+            saver_mode: false,
+            multi_stream: true,
+            friends_enabled: true,
             auto_scroll: true,
             unmute_on_show: true,
             volume: 0.35,
@@ -270,6 +277,14 @@ impl AppConfig {
 
     pub fn is_ai_mode(&self) -> bool {
         self.mode == AppMode::AiCoding
+    }
+
+    pub fn multi_on(&self) -> bool {
+        self.multi_stream && !self.saver_mode
+    }
+
+    pub fn friends_on(&self) -> bool {
+        self.friends_enabled && !self.saver_mode
     }
 
     /// Platforms shown in the top switcher pill (connected AND visible, in user order).

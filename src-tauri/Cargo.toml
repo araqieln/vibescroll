@@ -18,3 +18,8 @@ tauri = { version = "=2.13.1", features = ["tray-icon", "image-png", "unstable"]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tiny_http = "0.12"
+
+# Same versions Tauri already pulls in; used for the WebView2 memory hint
+[target.'cfg(target_os = "windows")'.dependencies]
+webview2-com = "0.39"
+windows-core = "0.62"

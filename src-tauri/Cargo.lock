@@ -3366,6 +3366,8 @@ dependencies = [
  "tauri",
  "tauri-build",
  "tiny_http",
+ "webview2-com",
+ "windows-core",
 ]
 
 [[package]]

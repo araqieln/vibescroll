@@ -133,6 +133,8 @@
       : [typeof init.panePlatform === 'string' && init.panePlatform ? init.panePlatform : 'instagram'],
     isAudioOwner: typeof init.isAudioOwner === 'boolean' ? init.isAudioOwner : true,
     aiMode: Boolean(init.aiMode),
+    multiStream: init.multiStream !== false,
+    friendsEnabled: init.friendsEnabled !== false,
     autoScroll: typeof init.autoScroll === 'boolean' ? init.autoScroll : true,
     unmuteOnShow: typeof init.unmuteOnShow === 'boolean' ? init.unmuteOnShow : true,
     alwaysOpen: typeof init.alwaysOpen === 'boolean' ? init.alwaysOpen : false,
@@ -2484,7 +2486,7 @@
       wrap.appendChild(mainBtn);
 
       // Hover '+' to add platform side-by-side, or '−' to close when >1 stream open
-      if (!isOpen && activeSet.size < 3) {
+      if (state.multiStream && !isOpen && activeSet.size < 3) {
         const addBtn = domEl('button', {
           class: 'split-btn add',
           type: 'button',
@@ -2519,7 +2521,7 @@
 
     // Green Friends DM feed button (for Instagram & TikTok) with red unread badge + hover +/−
     const hasSocial = list.some((it) => it.id === 'instagram' || it.id === 'tiktok');
-    if (hasSocial || state.friendsMode) {
+    if (state.friendsEnabled && (hasSocial || state.friendsMode)) {
       pill.appendChild(domEl('span', { class: 'pill-sep' }));
       const isFriendsMe = me === 'friends';
       const isFriendsOpen = activeSet.has('friends');
@@ -2567,7 +2569,7 @@
       });
       fWrap.appendChild(fBtn);
 
-      if (!isFriendsOpen && activeSet.size < 3) {
+      if (state.multiStream && !isFriendsOpen && activeSet.size < 3) {
         const addF = domEl('button', {
           class: 'split-btn add-friends',
           type: 'button',
@@ -4644,6 +4646,8 @@
       if (patch.friendsMeta !== undefined) state.friendsMeta = patch.friendsMeta;
       if (typeof patch.isAudioOwner === 'boolean') state.isAudioOwner = patch.isAudioOwner;
       if (typeof patch.aiMode === 'boolean') state.aiMode = patch.aiMode;
+      if (typeof patch.multiStream === 'boolean') state.multiStream = patch.multiStream;
+      if (typeof patch.friendsEnabled === 'boolean') state.friendsEnabled = patch.friendsEnabled;
       if (typeof patch.autoScroll === 'boolean') state.autoScroll = patch.autoScroll;
       if (typeof patch.unmuteOnShow === 'boolean') state.unmuteOnShow = patch.unmuteOnShow;
       if (typeof patch.alwaysOpen === 'boolean') state.alwaysOpen = patch.alwaysOpen;

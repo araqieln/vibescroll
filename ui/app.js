@@ -63,6 +63,15 @@ const I18N = {
     screenHint: 'Oynatıcının açılacağı monitör',
     screenName: 'Ekran',
     screenMain: 'ana',
+    perfTitle: 'Performans',
+    perfSaver: 'Tasarruf',
+    perfFull: 'Tam',
+    perfSaverSub: 'Yalnız seçtiğin platform yüklenir. Çoklu izleme ve Arkadaşlar kapalıdır; en az RAM budur.',
+    perfFullSub: 'Son platform 45 sn hazır bekler, sekmeler arası geçiş anında olur.',
+    optMulti: 'Aynı anda birden fazla platform',
+    optMultiSub: 'Her ek platform yaklaşık 300–450 MB RAM kullanır',
+    optFriends: 'Arkadaşlar sekmesi',
+    optFriendsSub: 'Instagram’dan gelen yeni videoları kendiliğinden kontrol eder, kırmızı bildirim gösterir',
     optAiMode: 'AI Coding Harness Modu (Opsiyonel)',
     optAiModeSub:
       'Açarsan VibeScroll yalnız Claude Code / OpenCode / Codex düşünürken otomatik açılır, cevap bitince kapanır.',
@@ -163,6 +172,15 @@ const I18N = {
     screenHint: 'Monitor the player opens on',
     screenName: 'Screen',
     screenMain: 'main',
+    perfTitle: 'Performance',
+    perfSaver: 'Saver',
+    perfFull: 'Full',
+    perfSaverSub: 'Loads only the platform you pick. Split view and Friends are off; this uses the least RAM.',
+    perfFullSub: 'The last platform stays ready for 45 s, so switching tabs is instant.',
+    optMulti: 'Several platforms at once',
+    optMultiSub: 'Each extra platform uses about 300–450 MB of RAM',
+    optFriends: 'Friends tab',
+    optFriendsSub: 'Checks Instagram for new videos on its own and shows a red badge',
     optAiMode: 'AI Coding Harness Mode (Optional)',
     optAiModeSub:
       'When enabled, VibeScroll pops up automatically while Claude Code / OpenCode / Codex thinks and hides when it replies.',
@@ -263,6 +281,15 @@ const I18N = {
     screenHint: 'Monitor, auf dem der Player öffnet',
     screenName: 'Bildschirm',
     screenMain: 'Haupt',
+    perfTitle: 'Leistung',
+    perfSaver: 'Sparen',
+    perfFull: 'Voll',
+    perfSaverSub: 'Lädt nur die gewählte Plattform. Mehrfachansicht und Freunde sind aus; so wird am wenigsten RAM genutzt.',
+    perfFullSub: 'Die letzte Plattform bleibt 45 s bereit, der Wechsel ist sofort da.',
+    optMulti: 'Mehrere Plattformen gleichzeitig',
+    optMultiSub: 'Jede weitere Plattform braucht etwa 300–450 MB RAM',
+    optFriends: 'Freunde-Tab',
+    optFriendsSub: 'Prüft Instagram selbst auf neue Videos und zeigt ein rotes Abzeichen',
     optAiMode: 'KI-Coding-Harness-Modus (Optional)',
     optAiModeSub:
       'Öffnet VibeScroll automatisch während Claude Code / OpenCode / Codex arbeitet und blendet bei Antwort aus.',
@@ -362,6 +389,15 @@ const I18N = {
     screenHint: 'プレーヤーを開くモニター',
     screenName: '画面',
     screenMain: 'メイン',
+    perfTitle: 'パフォーマンス',
+    perfSaver: '節約',
+    perfFull: 'フル',
+    perfSaverSub: '選んだプラットフォームだけを読み込みます。同時視聴と友達タブはオフになり、RAM使用量が最小です。',
+    perfFullSub: '直前のプラットフォームを45秒保持し、すぐに切り替えられます。',
+    optMulti: '複数プラットフォームの同時視聴',
+    optMultiSub: '1つ追加するごとに約300〜450MBのRAMを使用',
+    optFriends: '友達タブ',
+    optFriendsSub: 'Instagramの新着動画を自動で確認し、赤いバッジで通知',
     optAiMode: 'AIコーディング連動モード（任意）',
     optAiModeSub: 'オンにすると Claude Code / OpenCode / Codex の思考中だけ自動表示されます。',
     optAlwaysOpen: '常に表示する（ロック解除）',
@@ -440,6 +476,11 @@ const els = {
   frameless: document.getElementById('frameless'),
   screensBlock: document.getElementById('screensBlock'),
   screens: document.getElementById('screens'),
+  perfBtns: document.querySelectorAll('#perfGroup .seg'),
+  perfSub: document.getElementById('perfSub'),
+  perfToggles: document.getElementById('perfToggles'),
+  multiStream: document.getElementById('multiStream'),
+  friendsEnabled: document.getElementById('friendsEnabled'),
   langSelect: document.getElementById('langSelect'),
   surfaceBtns: document.querySelectorAll('#surfaceGroup .surf-pill'),
   accentBtns: document.querySelectorAll('#accentGroup .swatch'),
@@ -515,6 +556,7 @@ function applyTranslations() {
   });
   updateMonitorPreview();
   renderScreens();
+  renderPerformance();
   renderOnboardingCards();
   renderPlatformList();
   renderHotkeyBox();
@@ -574,6 +616,18 @@ function renderScreens() {
       return btn;
     })
   );
+}
+
+function renderPerformance() {
+  if (!cfg) return;
+  const d = dict();
+  els.perfBtns.forEach((b) => {
+    const active = (b.dataset.saver === '1') === Boolean(cfg.saver_mode);
+    b.classList.toggle('active', active);
+    b.setAttribute('aria-pressed', String(active));
+  });
+  els.perfSub.textContent = cfg.saver_mode ? d.perfSaverSub : d.perfFullSub;
+  els.perfToggles.classList.toggle('hidden', Boolean(cfg.saver_mode));
 }
 
 function renderOnboardingCards() {
@@ -761,6 +815,8 @@ function renderConfig() {
   els.langSelect.value = cfg.language || 'tr';
   els.onbLangSelect.value = cfg.language || 'tr';
   els.gameMode.checked = Boolean(cfg.game_mode);
+  els.multiStream.checked = cfg.multi_stream !== false;
+  els.friendsEnabled.checked = cfg.friends_enabled !== false;
   els.alwaysOnTop.checked = cfg.always_on_top !== false;
   els.autoScroll.checked = cfg.auto_scroll !== false;
   els.unmuteOnShow.checked = cfg.unmute_on_show !== false;
@@ -916,6 +972,8 @@ els.accentBtns.forEach((btn) => {
 // Toggles
 [
   ['gameMode', 'game_mode'],
+  ['multiStream', 'multi_stream'],
+  ['friendsEnabled', 'friends_enabled'],
   ['alwaysOnTop', 'always_on_top'],
   ['autoScroll', 'auto_scroll'],
   ['unmuteOnShow', 'unmute_on_show'],
@@ -934,6 +992,15 @@ els.aiModeToggle.addEventListener('change', () => {
   if (!cfg) return;
   cfg.mode = els.aiModeToggle.checked ? 'ai-coding' : 'free';
   persistConfig(true);
+});
+
+els.perfBtns.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    if (!cfg) return;
+    cfg.saver_mode = btn.dataset.saver === '1';
+    renderPerformance();
+    persistConfig(true);
+  });
 });
 
 // Hotkey Recorder
