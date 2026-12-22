@@ -50,7 +50,7 @@ src-tauri/target/release/vibescroll.exe
 On first launch, VibeScroll opens the **Account Setup** screen:
 1. Click **Sign In** on Instagram Reels, TikTok, or YouTube Shorts (or **Add Without Account** for TikTok/YouTube). Your session is detected automatically and stored locally in a persistent WebView2 profile.
 2. Click **Start Watching** — only your connected platforms appear in the top bar.
-3. Click the **⚙** gear icon (or the system tray icon) anytime to reorder platforms, set your global hide/show shortcut, pick a corner/size, or enable optional AI Mode.
+3. Click the **⚙** gear icon at the top right (or the system tray icon) anytime to reorder platforms, set your global hide/show shortcut, pick a corner/size, or enable optional AI Mode.
 
 ---
 
@@ -61,19 +61,20 @@ On first launch, VibeScroll opens the **Account Setup** screen:
 | **Unified Friends DM Feed** | Green **`👥`** tab in the top bar collects up to 50 incoming DM videos from Instagram & TikTok (including group chats, excluding your own sent videos), shows sender avatar + Instagram/TikTok logo + **`✓ Watched`** checkmark, displays a red unread badge (Instagram is checked every 5 minutes on its own; TikTok at startup and on refresh), and uses a 2-slot ping-pong buffer for instant zero-splash scrolling. |
 | **Interactive Comments Drawer** | Hover the Like button and click the **💬** comment count to slide up a clean full-width bottom-sheet comments drawer on Instagram Reels, TikTok, and YouTube Shorts. |
 | **Multi-Stream Split View** | Hover any platform tab (or Friends) and click **`+`** to watch up to **3 streams simultaneously side-by-side** in one unified host window (`Window::add_child`), each scrolling and playing audio independently with per-pane volume/mute controls. |
-| **Game Mode (Global Wheel)** | Optional toggle in **Settings → Player** lets your mouse scroll wheel skip forward/back from anywhere on screen without moving the cursor onto VibeScroll (zero hook overhead when disabled). Pausing the video pauses the wheel too. |
-| **Multi-Monitor Picker** | Click a monitor in the to-scale map in **Settings → Player**, then a corner. Handles mixed DPI, portrait monitors and unplugged screens. |
+| **Game Mode (Global Wheel)** | Optional toggle in **Settings → Controls** lets your mouse scroll wheel skip forward/back from anywhere on screen without moving the cursor onto VibeScroll (zero hook overhead when disabled). Pausing the video pauses the wheel too. |
+| **Multi-Monitor Picker** | Click any corner of any monitor in the to-scale map in **Settings → Player**. Handles mixed DPI, portrait monitors and unplugged screens. |
 | **Saver Mode** | Loads only the platform you are watching. Split view and the Friends tab can also be switched off one by one in full mode. |
 | **Floating Mascot Bubble** | The mascot button on the left edge shrinks the player to a small icon. Drag it anywhere; click it and the player grows back in the nearest corner. |
 | **Game Controller** | Assign one controller button in Settings: press for the next video, hold for the previous one. The game receives the button too, so pick one it does not use. |
-| **Refresh & Quit** | The left edge also has a refresh button (brand-new feed behind the loading screen) and a two-click quit that harness hooks respect. |
+| **Refresh & Quit** | The bottom bar has a refresh button (brand-new feed behind the loading screen). The left edge has a two-click quit that harness hooks respect. |
+| **Corner Menu** | The gear at the top right opens Settings; hovering it unfolds auto-scroll, the AI lock and hide. |
 | **Platform Manager & Onboarding** | Guided first-run setup with automatic session cookie detection. Only connected & visible platforms appear in the top bar, in your exact chosen order. |
 | **Fixed-Resolution Mini Window** | Non-resizable (`resizable: false`) borderless window sized strictly by your Scale % and active pane count, with automatic monitor-width clamping so 2–3 panes never overflow off-screen. |
 | **Global Hide / Show Hotkey** | Native Win32 `RegisterHotKey` boss key (default `Alt+Shift+V`, customizable in Settings) works even inside games — mutes & pauses every stream immediately and restores the exact same layout on the next press. |
 | **Always-on-Top Over Games** | Stays above normal windows and borderless-fullscreen games without stealing focus (`SetWindowPos` + `SWP_NOACTIVATE`). |
 | **Play/Pause FX & Perceptual Audio** | Clicking the video triggers a YouTube-style center Play/Pause animation; volume uses a perceptual loudness curve (`slider^1.9`) with a balanced default and minimal percentage-free slider. |
 | **Consistent Wheel & Keyboard** | Blocks native double-skips so one mouse wheel notch or `↑` / `↓` moves cleanly by exactly one video across Reels, TikTok, and Shorts. |
-| **Platform-Aware Bottom HUD** | **Like** (hover reveals animated Like & clickable Comment stats), **Save / Bookmark** (IG & TikTok), **Repost** (TikTok), **Share** (Copy clean URL or native DM sheet on IG & TikTok), **1x / 2x** speed, **Auto-scroll**, **Volume** hover slider, **Settings**, and **Hide**. |
+| **Platform-Aware Bottom HUD** | **Like** (hover reveals animated Like & clickable Comment stats), **Save / Bookmark** (IG & TikTok), **Repost** (TikTok), **Share** (Copy clean URL or native DM sheet on IG & TikTok), **1x / 2x** speed, **Refresh**, and **Volume** hover slider. |
 | **Seekable Timeline** | Thin YouTube-style red progress bar with `elapsed / duration` right above the bottom dock. |
 | **Persistent Settings & Themes** | Atomic `config.json` and `friends_seen.json` persistence, 6 accent colors × 3 surfaces (`Obsidian`, `Midnight`, `Paper`), and 4 languages (`English`, `Türkçe`, `Deutsch`, `日本語`). |
 | **Optional AI Coding Mode** | Off by default. Enable it in the **AI Mode** tab to automatically pop up while your AI coding harness thinks and hide the moment it replies (includes animated 🔒/🔓 dock lock and harness pinning). |
@@ -84,7 +85,7 @@ On first launch, VibeScroll opens the **Account Setup** screen:
 
 Want VibeScroll to pop up only while your AI agent is thinking?
 
-1. Enable **AI Coding Harness Mode** in **Settings → AI Mode**.
+1. Turn on **Open while AI is working** in **Settings → AI mode**.
 2. Wire your harness hook (non-destructive; keeps all existing hooks intact):
 
 ```bash
