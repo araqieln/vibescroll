@@ -1117,3 +1117,40 @@ select {
   opacity: 0.42;
   pointer-events: none;
 }
+
+/* Screen picker, performance and quit */
+.screens-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.screens {
+  position: relative;
+  margin: 0 auto;
+}
+
+.screen {
+  appearance: none;
+  position: absolute;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink-dim);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.screen:hover {
+  border-color: var(--signal);
+}
+
+.screen.active {
+  border-color: var(--signal);
+  background: color-mix(in srgb, var(--signal) 24%, var(--panel));
+  color: var(--ink);
+}
+

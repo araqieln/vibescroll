@@ -59,6 +59,10 @@ const I18N = {
     multiTipBody:
       'Üstteki platform sekmesinin üzerine gelip + simgesine basarak aynı anda 2 veya 3 platform izleyebilirsin. Her ekran bağımsız akar ve kendi hoparlöründen sesini ayrı ayrı açıp kapatabilirsin.',
     reopenOnboarding: 'Hesap Bağlama Sihirbazını Aç',
+    screenTitle: 'Ekran',
+    screenHint: 'Oynatıcının açılacağı monitör',
+    screenName: 'Ekran',
+    screenMain: 'ana',
     optAiMode: 'AI Coding Harness Modu (Opsiyonel)',
     optAiModeSub:
       'Açarsan VibeScroll yalnız Claude Code / OpenCode / Codex düşünürken otomatik açılır, cevap bitince kapanır.',
@@ -155,6 +159,10 @@ const I18N = {
     multiTipBody:
       'Hover any inactive tab in the top bar and click + to open 2 or 3 platforms side-by-side. Each stream scrolls independently with its own volume/mute control.',
     reopenOnboarding: 'Open Account Setup Wizard',
+    screenTitle: 'Screen',
+    screenHint: 'Monitor the player opens on',
+    screenName: 'Screen',
+    screenMain: 'main',
     optAiMode: 'AI Coding Harness Mode (Optional)',
     optAiModeSub:
       'When enabled, VibeScroll pops up automatically while Claude Code / OpenCode / Codex thinks and hides when it replies.',
@@ -251,6 +259,10 @@ const I18N = {
     multiTipBody:
       'Klicke beim Hovern auf + neben einer Plattform, um bis zu 3 Streams nebeneinander zu öffnen. Jeder Stream läuft unabhängig mit eigener Lautstärkeregelung.',
     reopenOnboarding: 'Konto-Assistent öffnen',
+    screenTitle: 'Bildschirm',
+    screenHint: 'Monitor, auf dem der Player öffnet',
+    screenName: 'Bildschirm',
+    screenMain: 'Haupt',
     optAiMode: 'KI-Coding-Harness-Modus (Optional)',
     optAiModeSub:
       'Öffnet VibeScroll automatisch während Claude Code / OpenCode / Codex arbeitet und blendet bei Antwort aus.',
@@ -346,6 +358,10 @@ const I18N = {
     multiTipBody:
       '上部タブにマウスを乗せて + を押すと最大3プラットフォームを同時表示できます。各画面は独立して再生され、個別に音量を調整できます。',
     reopenOnboarding: 'アカウント接続ウィザードを開く',
+    screenTitle: '画面',
+    screenHint: 'プレーヤーを開くモニター',
+    screenName: '画面',
+    screenMain: 'メイン',
     optAiMode: 'AIコーディング連動モード（任意）',
     optAiModeSub: 'オンにすると Claude Code / OpenCode / Codex の思考中だけ自動表示されます。',
     optAlwaysOpen: '常に表示する（ロック解除）',
@@ -422,6 +438,8 @@ const els = {
   autoScroll: document.getElementById('autoScroll'),
   unmuteOnShow: document.getElementById('unmuteOnShow'),
   frameless: document.getElementById('frameless'),
+  screensBlock: document.getElementById('screensBlock'),
+  screens: document.getElementById('screens'),
   langSelect: document.getElementById('langSelect'),
   surfaceBtns: document.querySelectorAll('#surfaceGroup .surf-pill'),
   accentBtns: document.querySelectorAll('#accentGroup .swatch'),
@@ -447,6 +465,7 @@ let cfg = null;
 let lastSnap = null;
 let saveTimer = null;
 let recordingHotkey = false;
+let monitors = [];
 let forceOnboarding = false;
 
 function dict() {
@@ -495,6 +514,7 @@ function applyTranslations() {
     }
   });
   updateMonitorPreview();
+  renderScreens();
   renderOnboardingCards();
   renderPlatformList();
   renderHotkeyBox();
@@ -515,6 +535,45 @@ function updateMonitorPreview() {
 
   els.cornerLabel.textContent = d.corners[cfg.corner] || cfg.corner;
   els.scaleLabel.textContent = d.widthSuffix(cfg.scale_percent);
+}
+
+/** Miniature of the real monitor arrangement; only shown when there is a choice to make. */
+function renderScreens() {
+  els.screensBlock.classList.toggle('hidden', monitors.length < 2);
+  if (!cfg || monitors.length < 2) return;
+  const d = dict();
+  const left = Math.min(...monitors.map((m) => m.x));
+  const top = Math.min(...monitors.map((m) => m.y));
+  const width = Math.max(...monitors.map((m) => m.x + m.width)) - left;
+  const height = Math.max(...monitors.map((m) => m.y + m.height)) - top;
+  const scale = Math.min(420 / width, 92 / height);
+  const chosen =
+    monitors.find((m) => m.name === cfg.monitor) || monitors.find((m) => m.primary) || monitors[0];
+
+  els.screens.style.width = `${width * scale}px`;
+  els.screens.style.height = `${height * scale}px`;
+  els.screens.replaceChildren(
+    ...monitors.map((m, i) => {
+      const number = (m.name.match(/\d+$/) || [i + 1])[0];
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `screen${m === chosen ? ' active' : ''}`;
+      btn.style.left = `${(m.x - left) * scale}px`;
+      btn.style.top = `${(m.y - top) * scale}px`;
+      btn.style.width = `${m.width * scale - 3}px`;
+      btn.style.height = `${m.height * scale - 3}px`;
+      btn.textContent = number;
+      btn.title = `${d.screenName} ${number}${m.primary ? ` (${d.screenMain})` : ''} · ${m.width}×${m.height}`;
+      btn.setAttribute('aria-label', btn.title);
+      btn.setAttribute('aria-pressed', String(m === chosen));
+      btn.addEventListener('click', () => {
+        cfg.monitor = m.name;
+        renderScreens();
+        persistConfig(true);
+      });
+      return btn;
+    })
+  );
 }
 
 function renderOnboardingCards() {
@@ -751,6 +810,7 @@ function persistConfig(immediate = false) {
   if (!cfg) return;
   clearTimeout(saveTimer);
   const run = async () => {
+    saveTimer = null;
     const saved = await call('save_config', { config: cfg });
     if (saved) {
       cfg = saved;
@@ -973,10 +1033,21 @@ async function refreshStatus() {
   if (snap) renderStatus(snap);
 }
 
+/** The player and the bubble also change settings, and monitors can be plugged in at any time. */
+async function reloadConfig() {
+  const [fresh, screens] = await Promise.all([call('get_config'), call('list_monitors')]);
+  monitors = screens || [];
+  // A slider change still waiting to be saved wins over the stored value
+  if (fresh && !saveTimer) {
+    cfg = fresh;
+    renderConfig();
+  }
+}
+
 async function boot() {
-  cfg = await call('get_config');
-  if (cfg) renderConfig();
+  await reloadConfig();
   await refreshStatus();
+  window.addEventListener('focus', reloadConfig);
 
   const listen = getListen();
   if (listen) {

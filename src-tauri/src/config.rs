@@ -144,6 +144,8 @@ pub struct AppConfig {
     pub stale_timeout_secs: u64,
     pub scale_percent: u8,
     pub corner: Corner,
+    /// Windows display name (e.g. `\\.\DISPLAY2`); empty = wherever the player already is.
+    pub monitor: String,
     pub auto_scroll: bool,
     pub unmute_on_show: bool,
     pub volume: f32,
@@ -173,6 +175,7 @@ impl Default for AppConfig {
             stale_timeout_secs: STALE_SESSION_SECS,
             scale_percent: DEFAULT_SCALE_PERCENT,
             corner: Corner::BottomRight,
+            monitor: String::new(),
             auto_scroll: true,
             unmute_on_show: true,
             volume: 0.35,

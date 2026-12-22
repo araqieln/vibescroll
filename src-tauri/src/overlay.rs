@@ -7,8 +7,7 @@ use std::sync::{Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
 use tauri::{
-    AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, PhysicalPosition, PhysicalSize,
-    Rect, Url, Webview, WebviewBuilder, WebviewUrl, WebviewWindowBuilder, Window, WindowBuilder,
+    AppHandle, Emitter, Manager, Monitor, PhysicalPosition, PhysicalSize, Rect, Url, Webview, WebviewBuilder, WebviewUrl, WebviewWindowBuilder, Window, WindowBuilder,
     WindowEvent,
 };
 
@@ -179,12 +178,66 @@ fn logo_data_uri() -> &'static str {
     CACHE.get_or_init(|| format!("data:image/png;base64,{}", encode_base64(APP_ICON_PNG)))
 }
 
+/// Monitor bounds in physical pixels.
 #[derive(Debug, Clone, Copy)]
+pub(crate) struct MonitorArea {
+    pub x: i32,
+    pub y: i32,
+    pub w: i32,
+    pub h: i32,
+    pub scale: f64,
+}
+
+impl From<&Monitor> for MonitorArea {
+    fn from(m: &Monitor) -> Self {
+        Self {
+            x: m.position().x,
+            y: m.position().y,
+            w: m.size().width as i32,
+            h: m.size().height as i32,
+            scale: m.scale_factor(),
+        }
+    }
+}
+
+/// Player window in physical pixels. Monitors can use different scale factors, so logical
+/// coordinates would be converted with the wrong one while the window changes monitor.
+#[derive(Debug, Clone, Copy, PartialEq)]
 struct MultiPaneGeometry {
-    total_width: f64,
-    height: f64,
-    x: f64,
-    y: f64,
+    width: u32,
+    height: u32,
+    x: i32,
+    y: i32,
+    scale: f64,
+}
+
+pub(crate) fn monitor_area_at(app: &AppHandle, x: i32, y: i32) -> Option<MonitorArea> {
+    app.monitor_from_point(x as f64, y as f64)
+        .ok()
+        .flatten()
+        .as_ref()
+        .map(MonitorArea::from)
+}
+
+/// The monitor chosen in Settings. Falls back to the primary one while it is unplugged,
+/// and to wherever the player already is when nothing was chosen.
+fn configured_monitor(app: &AppHandle, cfg: &AppConfig) -> Option<Monitor> {
+    if cfg.monitor.is_empty() {
+        if let Some(m) = app
+            .get_window(OVERLAY_LABEL)
+            .and_then(|w| w.current_monitor().ok().flatten())
+        {
+            return Some(m);
+        }
+    } else if let Some(m) = app
+        .available_monitors()
+        .unwrap_or_default()
+        .into_iter()
+        .find(|m| m.name() == Some(&cfg.monitor))
+    {
+        return Some(m);
+    }
+    app.primary_monitor().ok().flatten()
 }
 
 fn compute_geometry(
@@ -193,26 +246,35 @@ fn compute_geometry(
     pane_count: usize,
     pinned_hwnd: Option<isize>,
 ) -> MultiPaneGeometry {
-    let count = pane_count.clamp(1, 3) as f64;
-    let monitor = app
-        .get_window(OVERLAY_LABEL)
-        .and_then(|w| w.current_monitor().ok().flatten())
-        .or_else(|| app.primary_monitor().ok().flatten());
+    let harness = if cfg.is_ai_mode() && cfg.pin_to_harness {
+        pinned_hwnd.and_then(crate::win_focus::window_rect)
+    } else {
+        None
+    };
+    let area = harness
+        .and_then(|r| monitor_area_at(app, (r.left + r.right) / 2, (r.top + r.bottom) / 2))
+        .or_else(|| configured_monitor(app, cfg).as_ref().map(MonitorArea::from))
+        .unwrap_or(MonitorArea {
+            x: 0,
+            y: 0,
+            w: 1920,
+            h: 1080,
+            scale: 1.0,
+        });
+    place_player(cfg, pane_count, area, harness)
+}
 
-    let (screen_w, screen_h, origin_x, origin_y, scale) = monitor
-        .map(|m| {
-            let s = m.scale_factor();
-            let size = m.size();
-            let pos = m.position();
-            (
-                size.width as f64 / s,
-                size.height as f64 / s,
-                pos.x as f64 / s,
-                pos.y as f64 / s,
-                s,
-            )
-        })
-        .unwrap_or((1920.0, 1080.0, 0.0, 0.0, 1.0));
+/// Sizes and positions the player inside `mon` (or inside the pinned harness window when it fits).
+fn place_player(
+    cfg: &AppConfig,
+    pane_count: usize,
+    mon: MonitorArea,
+    harness: Option<crate::win_focus::WindowRect>,
+) -> MultiPaneGeometry {
+    let count = pane_count.clamp(1, 3) as f64;
+    let scale = mon.scale;
+    // Everything below is logical and relative to the monitor's top-left corner
+    let (screen_w, screen_h) = (mon.w as f64 / scale, mon.h as f64 / scale);
 
     let raw_w = screen_w * (cfg.scale_percent as f64 / 100.0);
     let mut pane_w = raw_w.clamp(280.0, 480.0);
@@ -227,27 +289,18 @@ fn compute_geometry(
     let max_h = (screen_h - EDGE_MARGIN_TOP - EDGE_MARGIN_BOTTOM).max(400.0);
     let height = (pane_w * 16.0 / 9.0).min(max_h * 0.86).min(840.0);
 
-    let (area_x, area_y, area_w, area_h, pad_bottom) = if cfg.is_ai_mode() && cfg.pin_to_harness {
-        if let Some(rect) = pinned_hwnd.and_then(crate::win_focus::window_rect) {
-            let hw = rect.width() as f64 / scale;
-            let hh = rect.height() as f64 / scale;
-            if hw >= total_w + 40.0 && hh >= height + 40.0 {
-                (
-                    rect.left as f64 / scale,
-                    rect.top as f64 / scale,
-                    hw,
-                    hh,
-                    20.0,
-                )
-            } else {
-                (origin_x, origin_y, screen_w, screen_h, EDGE_MARGIN_BOTTOM)
-            }
-        } else {
-            (origin_x, origin_y, screen_w, screen_h, EDGE_MARGIN_BOTTOM)
-        }
-    } else {
-        (origin_x, origin_y, screen_w, screen_h, EDGE_MARGIN_BOTTOM)
-    };
+    let (area_x, area_y, area_w, area_h, pad_bottom) = harness
+        .map(|r| {
+            (
+                (r.left - mon.x) as f64 / scale,
+                (r.top - mon.y) as f64 / scale,
+                r.width() as f64 / scale,
+                r.height() as f64 / scale,
+                20.0,
+            )
+        })
+        .filter(|(_, _, w, h, _)| *w >= total_w + 40.0 && *h >= height + 40.0)
+        .unwrap_or((0.0, 0.0, screen_w, screen_h, EDGE_MARGIN_BOTTOM));
 
     let (x, y) = match cfg.corner {
         Corner::BottomRight => (
@@ -265,20 +318,15 @@ fn compute_geometry(
         Corner::TopLeft => (area_x + EDGE_MARGIN_X, area_y + EDGE_MARGIN_TOP),
     };
 
-    let clamped_x = x.clamp(
-        origin_x + 4.0,
-        (origin_x + screen_w - total_w - 4.0).max(origin_x + 4.0),
-    );
-    let clamped_y = y.clamp(
-        origin_y + 4.0,
-        (origin_y + screen_h - height - 4.0).max(origin_y + 4.0),
-    );
+    let clamped_x = x.clamp(4.0, (screen_w - total_w - 4.0).max(4.0));
+    let clamped_y = y.clamp(4.0, (screen_h - height - 4.0).max(4.0));
 
     MultiPaneGeometry {
-        total_width: total_w.round(),
-        height: height.round(),
-        x: clamped_x.round(),
-        y: clamped_y.round(),
+        width: (total_w * scale).round() as u32,
+        height: (height * scale).round() as u32,
+        x: mon.x + (clamped_x * scale).round() as i32,
+        y: mon.y + (clamped_y * scale).round() as i32,
+        scale,
     }
 }
 
@@ -330,8 +378,8 @@ fn ensure_host_window(
 
     let win = WindowBuilder::new(app, OVERLAY_LABEL)
         .title("VibeScroll")
-        .inner_size(geom.total_width, geom.height)
-        .position(geom.x, geom.y)
+        .inner_size(geom.width as f64 / geom.scale, geom.height as f64 / geom.scale)
+        .position(geom.x as f64 / geom.scale, geom.y as f64 / geom.scale)
         .resizable(false)
         .maximizable(false)
         .shadow(false)
@@ -987,8 +1035,9 @@ fn reconcile_panes_locked(
     let _ = host.set_skip_taskbar(cfg.is_ai_mode());
     let want_topmost = cfg.always_on_top || (cfg.is_ai_mode() && cfg.pin_to_harness);
     let _ = host.set_always_on_top(want_topmost);
-    let _ = host.set_size(LogicalSize::new(geom.total_width, geom.height));
-    let _ = host.set_position(LogicalPosition::new(geom.x, geom.y));
+    // Position first: entering a monitor with another scale factor makes Windows resize the window
+    let _ = host.set_position(PhysicalPosition::new(geom.x, geom.y));
+    let _ = host.set_size(PhysicalSize::new(geom.width, geom.height));
 
     #[cfg(target_os = "windows")]
     {
@@ -1005,10 +1054,9 @@ fn reconcile_panes_locked(
     }
 
     let scale = host.scale_factor().unwrap_or(1.0);
-    let inner_phys = host.inner_size().unwrap_or(PhysicalSize::new(
-        (geom.total_width * scale).round() as u32,
-        (geom.height * scale).round() as u32,
-    ));
+    let inner_phys = host
+        .inner_size()
+        .unwrap_or(PhysicalSize::new(geom.width, geom.height));
     let total_w = inner_phys.width.max(1);
     let total_h = inner_phys.height.max(1);
     let count = active_panes.len().max(1) as u32;
@@ -1942,4 +1990,28 @@ pub fn open_login_window_async(app: &AppHandle, platform: Platform) {
             }
         });
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const PRIMARY: MonitorArea = MonitorArea { x: 0, y: 0, w: 3840, h: 2160, scale: 1.5 };
+    const RIGHT: MonitorArea = MonitorArea { x: 3840, y: 576, w: 1920, h: 1080, scale: 1.0 };
+    const LEFT_PORTRAIT: MonitorArea = MonitorArea { x: -1080, y: 0, w: 1080, h: 1920, scale: 1.0 };
+
+    #[test]
+    fn player_stays_inside_the_chosen_monitor_in_every_corner() {
+        for mon in [PRIMARY, RIGHT, LEFT_PORTRAIT] {
+            for corner in [Corner::BottomRight, Corner::BottomLeft, Corner::TopRight, Corner::TopLeft] {
+                for panes in 1..=3 {
+                    let cfg = AppConfig { corner, scale_percent: 35, ..Default::default() };
+                    let g = place_player(&cfg, panes, mon, None);
+                    let ctx = format!("{mon:?} {corner:?} {panes} {g:?}");
+                    assert!(g.x >= mon.x && g.x + g.width as i32 <= mon.x + mon.w, "{ctx}");
+                    assert!(g.y >= mon.y && g.y + g.height as i32 <= mon.y + mon.h, "{ctx}");
+                }
+            }
+        }
+    }
 }

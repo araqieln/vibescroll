@@ -192,6 +192,35 @@ async fn simulate_idle(
     Ok(state.mark_idle(&app, None, true))
 }
 
+#[derive(serde::Serialize)]
+struct MonitorInfo {
+    name: String,
+    x: i32,
+    y: i32,
+    width: u32,
+    height: u32,
+    primary: bool,
+}
+
+#[tauri::command]
+async fn list_monitors(app: AppHandle) -> Result<Vec<MonitorInfo>, String> {
+    let primary = app.primary_monitor().ok().flatten();
+    let primary_pos = primary.as_ref().map(|m| *m.position());
+    Ok(app
+        .available_monitors()
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .map(|m| MonitorInfo {
+            name: m.name().cloned().unwrap_or_default(),
+            x: m.position().x,
+            y: m.position().y,
+            width: m.size().width,
+            height: m.size().height,
+            primary: Some(*m.position()) == primary_pos,
+        })
+        .collect())
+}
+
 #[tauri::command]
 async fn next_video(app: AppHandle) -> Result<(), String> {
     next_video_async(&app);
@@ -394,6 +423,7 @@ pub fn run() {
             simulate_busy,
             simulate_idle,
             next_video,
+            list_monitors,
             get_friends_status,
             refresh_friends_feed,
             friends_replay_all,
