@@ -85,9 +85,6 @@ const I18N = {
     pinnedTo: 'Sabitli pencere',
     activeSessions: 'Aktif oturum',
     lastEvent: 'Son olay',
-    installHooks: 'Kurulum komutları',
-    copy: 'Kopyala',
-    copied: 'Kopyalandı',
     applied: 'Kaydedildi',
     loginOpened: 'Giriş penceresi açıldı — giriş yapınca otomatik bağlanır',
     connectedToast: (name) => `${name} bağlandı ✓`,
@@ -118,6 +115,12 @@ const I18N = {
     simBusy: 'Başladı',
     simIdle: 'Bitti',
     localAddress: 'Yerel adres',
+    grpTools: 'Araçlar',
+    toolsHint: 'Hangileri çalışırken açılacağını seç.',
+    toolConnect: 'Bağla',
+    toolRemove: 'Kaldır',
+    toolMissing: 'Bu bilgisayarda bulunamadı',
+    toolCodex: 'Bağlı. Codex içinde /hooks yazıp bir kez onayla.',
     corners: {
       'bottom-right': 'Sağ alt',
       'bottom-left': 'Sol alt',
@@ -216,9 +219,6 @@ const I18N = {
     pinnedTo: 'Pinned window',
     activeSessions: 'Active sessions',
     lastEvent: 'Last event',
-    installHooks: 'Setup commands',
-    copy: 'Copy',
-    copied: 'Copied',
     applied: 'Saved',
     loginOpened: 'Login window opened — connects automatically after sign-in',
     connectedToast: (name) => `${name} connected ✓`,
@@ -249,6 +249,12 @@ const I18N = {
     simBusy: 'Started',
     simIdle: 'Finished',
     localAddress: 'Local address',
+    grpTools: 'Tools',
+    toolsHint: 'Choose which ones open the player while they work.',
+    toolConnect: 'Connect',
+    toolRemove: 'Remove',
+    toolMissing: 'Not found on this computer',
+    toolCodex: 'Connected. Type /hooks in Codex and approve it once.',
     corners: {
       'bottom-right': 'Bottom right',
       'bottom-left': 'Bottom left',
@@ -347,9 +353,6 @@ const I18N = {
     pinnedTo: 'Angeheftet an',
     activeSessions: 'Aktive Sitzungen',
     lastEvent: 'Letztes Ereignis',
-    installHooks: 'Einrichtungsbefehle',
-    copy: 'Kopieren',
-    copied: 'Kopiert',
     applied: 'Gespeichert',
     loginOpened: 'Anmeldefenster geöffnet — verbindet automatisch nach Login',
     connectedToast: (name) => `${name} verbunden ✓`,
@@ -380,6 +383,12 @@ const I18N = {
     simBusy: 'Begonnen',
     simIdle: 'Beendet',
     localAddress: 'Lokale Adresse',
+    grpTools: 'Werkzeuge',
+    toolsHint: 'Wähle, bei welchen sich der Player öffnet.',
+    toolConnect: 'Verbinden',
+    toolRemove: 'Entfernen',
+    toolMissing: 'Auf diesem Computer nicht gefunden',
+    toolCodex: 'Verbunden. In Codex /hooks eingeben und einmal bestätigen.',
     corners: {
       'bottom-right': 'Unten rechts',
       'bottom-left': 'Unten links',
@@ -477,9 +486,6 @@ const I18N = {
     pinnedTo: '固定先',
     activeSessions: 'アクティブ',
     lastEvent: '最新イベント',
-    installHooks: 'セットアップコマンド',
-    copy: 'コピー',
-    copied: 'コピー済み',
     applied: '保存しました',
     loginOpened: 'ログイン画面を開きました（完了すると自動接続します）',
     connectedToast: (name) => `${name} を接続しました ✓`,
@@ -510,6 +516,12 @@ const I18N = {
     simBusy: '開始',
     simIdle: '終了',
     localAddress: 'ローカルアドレス',
+    grpTools: 'ツール',
+    toolsHint: 'どのツールの作業中に開くかを選びます。',
+    toolConnect: '接続',
+    toolRemove: '解除',
+    toolMissing: 'このパソコンに見つかりません',
+    toolCodex: '接続済み。Codexで /hooks と入力し、一度承認してください。',
     corners: {
       'bottom-right': '右下',
       'bottom-left': '左下',
@@ -586,8 +598,7 @@ const els = {
   pinnedVal: document.getElementById('pinnedVal'),
   sessionsVal: document.getElementById('sessionsVal'),
   lastEventVal: document.getElementById('lastEventVal'),
-  installSnippet: document.getElementById('installSnippet'),
-  btnCopyInstall: document.getElementById('btnCopyInstall'),
+  toolList: document.getElementById('toolList'),
   footerMsg: document.getElementById('footerMsg'),
 };
 
@@ -598,6 +609,7 @@ let toastTimer = null;
 let recordingHotkey = false;
 let recordingGamepad = false;
 let monitors = [];
+let aiTools = [];
 let forceOnboarding = false;
 
 function dict() {
@@ -652,6 +664,7 @@ function applyTranslations() {
   renderGamepadBox();
   renderOnboardingCards();
   renderPlatformList();
+  renderToolList();
   renderHotkeyBox();
   if (lastSnap) renderStatus(lastSnap);
 }
@@ -906,6 +919,42 @@ function renderPlatformList() {
   });
 }
 
+function renderToolList() {
+  const d = dict();
+  els.toolList.replaceChildren(
+    ...aiTools.map((tool) => {
+      const row = document.createElement('div');
+      row.className = 'row';
+      const text = document.createElement('span');
+      text.className = 'row-text';
+      const title = document.createElement('span');
+      title.className = 'row-title';
+      title.textContent = tool.name;
+      const status = document.createElement('span');
+      status.className = `row-sub plat-status${tool.connected ? ' ok' : ''}`;
+      if (tool.connected) status.textContent = tool.id === 'codex' ? d.toolCodex : d.statusConnected;
+      else status.textContent = tool.installed ? d.statusNotConnected : d.toolMissing;
+      text.append(title, status);
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = tool.connected ? 'btn-text' : 'btn-ghost';
+      btn.textContent = tool.connected ? d.toolRemove : d.toolConnect;
+      btn.setAttribute('aria-label', `${tool.name}: ${btn.textContent}`);
+      btn.disabled = !tool.installed && !tool.connected;
+      btn.addEventListener('click', async () => {
+        const updated = await call('set_ai_tool', { id: tool.id, connect: !tool.connected });
+        if (!updated) return;
+        aiTools = updated;
+        renderToolList();
+        setFooter(d.applied, 'ok');
+      });
+      row.append(text, btn);
+      return row;
+    })
+  );
+}
+
 function renderHotkeyBox() {
   if (!cfg || !els.hotkeyRecorder) return;
   const d = dict();
@@ -949,13 +998,6 @@ function renderConfig() {
   els.aiControlsWrap.classList.toggle('disabled', !isAi);
   els.alwaysOpen.checked = Boolean(cfg.always_open);
   els.pinToHarness.checked = cfg.pin_to_harness !== false;
-
-  els.installSnippet.textContent = [
-    `python hooks/install-hooks.py --target claude`,
-    `python hooks/install-hooks.py --target opencode`,
-    `python hooks/install-hooks.py --target codex`,
-    `python hooks/install-hooks.py --target antigravity`,
-  ].join('\n');
 
   els.portVal.textContent = `127.0.0.1:${cfg.port}`;
 
@@ -1235,15 +1277,6 @@ els.btnSimIdle.addEventListener('click', async () => {
   if (snap) renderStatus(snap);
 });
 
-els.btnCopyInstall.addEventListener('click', async () => {
-  try {
-    await navigator.clipboard.writeText(els.installSnippet.textContent);
-    const d = dict();
-    els.btnCopyInstall.textContent = d.copied;
-    setTimeout(() => (els.btnCopyInstall.textContent = d.copy), 1100);
-  } catch (_) {}
-});
-
 async function refreshStatus() {
   const snap = await call('get_status');
   if (snap) renderStatus(snap);
@@ -1251,8 +1284,13 @@ async function refreshStatus() {
 
 /** The player and the bubble also change settings, and monitors can be plugged in at any time. */
 async function reloadConfig() {
-  const [fresh, screens] = await Promise.all([call('get_config'), call('list_monitors')]);
+  const [fresh, screens, tools] = await Promise.all([
+    call('get_config'),
+    call('list_monitors'),
+    call('ai_tools_status'),
+  ]);
   monitors = screens || [];
+  aiTools = tools || [];
   // A slider change still waiting to be saved wins over the stored value
   if (fresh && !saveTimer) {
     cfg = fresh;

@@ -20,6 +20,7 @@
 - [x] Game Mode wheel stops while the video is paused
 - [x] Feed refresh button, complete quit, Desktop/Start Menu shortcuts
 - [x] Automatic Instagram check for the Friends badge
+- [x] `Setup.exe` installer; AI tools connect from Settings or the installer without Python
 
 ## Planned
 - [ ] Generic CLI wrapper (`vibescroll-wrap <command>`) for tools without hook/plugin support

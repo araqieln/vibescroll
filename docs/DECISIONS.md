@@ -81,3 +81,7 @@
 ## ADR-017: Quit Means Quit
 - **Decision:** Quitting writes `quit.flag`; an instance started by a harness hook exits at once while it exists or while Free mode is active. A normal launch removes it.
 - **Rationale:** Hooks start VibeScroll when its server does not answer, so a user who had quit got it back with the next prompt.
+
+## ADR-019: One Installer, No Python
+- **Decision:** Releases ship as a per-user NSIS `Setup.exe`. The exe is its own hook client and edits the AI tools' settings itself; the installer only asks and calls it.
+- **Rationale:** Building from source asked every user for Rust and hundreds of crates, and AI mode needed Python on top. Settings files of other programs are edited conservatively: unreadable JSON is left alone, key order is kept (`preserve_order`), a backup is written, and connect followed by disconnect restores the file byte for byte in tests. The started player must not inherit the hook's pipes, otherwise the AI tool would wait for it.

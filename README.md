@@ -37,7 +37,15 @@ VibeScroll gives you a dedicated native desktop mini-player:
 
 ## Quick Start
 
-**Prerequisites:** [Rust (`cargo`)](https://rustup.rs/) and Windows 10/11 (Edge WebView2 is built in).
+1. Download **`VibeScroll_x.y.z_x64-setup.exe`** from the [latest release](https://github.com/araqieln/vibescroll/releases/latest) (about 5 MB, Windows 10/11).
+2. Run it. No administrator rights, Rust, Node or Python needed.
+
+The installer is not code-signed yet, so Windows may show "Windows protected your PC". Choose **More info → Run anyway**.
+
+<details>
+<summary>Build from source</summary>
+
+Needs [Rust (`cargo`)](https://rustup.rs/).
 
 ```bash
 # Build the native release binary
@@ -45,7 +53,12 @@ cargo build --release --manifest-path src-tauri/Cargo.toml
 
 # Run VibeScroll
 src-tauri/target/release/vibescroll.exe
+
+# Optional: build the installer (downloads the Tauri CLI and NSIS)
+npx @tauri-apps/cli@2 build --bundles nsis
 ```
+
+</details>
 
 On first launch, VibeScroll opens the **Account Setup** screen:
 1. Click **Sign In** on Instagram Reels, TikTok, or YouTube Shorts (or **Add Without Account** for TikTok/YouTube). Your session is detected automatically and stored locally in a persistent WebView2 profile.
@@ -85,33 +98,19 @@ On first launch, VibeScroll opens the **Account Setup** screen:
 
 Want VibeScroll to pop up only while your AI agent is thinking?
 
+The installer offers this when it finds a supported tool. To change it later:
+
 1. Turn on **Open while AI is working** in **Settings → AI mode**.
-2. Wire your harness hook (non-destructive; keeps all existing hooks intact):
+2. Press **Connect** next to Claude Code, Codex, OpenCode or Antigravity. Existing hooks stay as they are, a backup of the settings file is kept next to it, and **Remove** undoes the change. Uninstalling VibeScroll removes the connections too.
 
-```bash
-python hooks/install-hooks.py --target claude       # Claude Code
-python hooks/install-hooks.py --target opencode     # OpenCode v2+
-python hooks/install-hooks.py --target codex        # Codex
-python hooks/install-hooks.py --target antigravity  # Antigravity
-python hooks/install-hooks.py --target all          # Auto-detect all installed harnesses
-```
-
-Or paste this 1-prompt install directly into your AI coding harness:
-
-```text
-Install VibeScroll from https://github.com/araqieln/vibescroll:
-1. Clone it into a local directory outside my current repo.
-2. Build the release binary: cargo build --release --manifest-path src-tauri/Cargo.toml
-3. Wire the hook for my harness without overwriting existing hooks:
-   python hooks/install-hooks.py --target <claude|opencode|codex|antigravity>
-```
+Codex asks for approval once: type `/hooks` in Codex. The Python scripts in [`hooks/`](hooks) do the same job for custom setups.
 
 | Harness | Integration | Events |
 |---|---|---|
 | **Claude Code** | `settings.json` command hooks | `UserPromptSubmit` / `PreToolUse` → busy · `Stop` / `Notification` / `SessionEnd` → idle |
 | **OpenCode (v2+)** | Native ESM plugin (`plugins/vibescroll.js`) | `session.status`, `tool.execute.before`, `session.idle`, `permission.asked`, `question.asked` |
 | **Codex** | `hooks.json` command hooks | `UserPromptSubmit` / `PreToolUse` → busy · `Stop` / `Notification` → idle |
-| **Antigravity** | `.agents/hooks.json` | `PreInvocation` → busy · `Stop` → idle |
+| **Antigravity** | `~/.gemini/config/hooks.json` | `PreInvocation` → busy · `Stop` → idle |
 | **Custom** | Loopback HTTP API | `POST http://127.0.0.1:47821/busy` & `POST http://127.0.0.1:47821/idle` |
 
 ---

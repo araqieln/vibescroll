@@ -1,3 +1,4 @@
+mod ai_tools;
 mod bubble;
 mod config;
 mod friends;
@@ -234,6 +235,22 @@ async fn capture_gamepad_button() -> Result<Option<String>, String> {
 }
 
 #[tauri::command]
+async fn ai_tools_status() -> Result<Vec<ai_tools::ToolStatus>, String> {
+    Ok(ai_tools::status())
+}
+
+#[tauri::command]
+async fn set_ai_tool(id: String, connect: bool) -> Result<Vec<ai_tools::ToolStatus>, String> {
+    let tool = ai_tools::Tool::from_id(&id).ok_or("Unknown tool")?;
+    if connect {
+        tool.connect()?;
+    } else {
+        tool.disconnect()?;
+    }
+    Ok(ai_tools::status())
+}
+
+#[tauri::command]
 async fn create_shortcuts() -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(write_shortcuts)
         .await
@@ -414,6 +431,9 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let args: Vec<String> = std::env::args().collect();
+    if let Some(code) = ai_tools::run_cli(&args) {
+        std::process::exit(code);
+    }
     let initial_busy = args
         .iter()
         .find_map(|a| a.strip_prefix("--initial-busy=").map(|s| s.to_string()));
@@ -497,6 +517,8 @@ pub fn run() {
             list_monitors,
             capture_gamepad_button,
             create_shortcuts,
+            ai_tools_status,
+            set_ai_tool,
             minimize_player,
             quit,
             get_friends_status,

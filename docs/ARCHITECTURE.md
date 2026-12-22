@@ -54,6 +54,8 @@ User / Global Boss-Key (Win32 RegisterHotKey) / Optional AI Harness Hooks
 - `src-tauri/src/main.rs` — Windows GUI subsystem entry point (no console window).
 - `src-tauri/src/lib.rs` — Tauri v2 setup, on-demand Settings window lifecycle, tray icon, async IPC commands, and deferred background DM sync.
 - `src-tauri/src/config.rs` — Schema v2 atomic `config.json` (`tmp` + `rename`, corrupt backup to `.bad`), `AppMode` (`Free` | `AiCoding`), ordered `platforms` list, global `hotkey`, `game_mode`, and persistent WebView2 profile path.
+- `src-tauri/src/ai_tools.rs` — Hook client (`--hook busy|idle`) and connector for Claude Code, Codex, OpenCode and Antigravity. Runs before Tauri starts, so a hook call takes about 15 ms.
+- `src-tauri/windows/installer-hooks.nsh` — Installer steps: offer to connect AI tools, remove the connections on uninstall.
 - `src-tauri/src/bubble.rs` — Native layered window for the floating mascot (drag, edge snap, unread dot). Not a webview, so it costs no renderer process.
 - `src-tauri/src/gamepad.rs` — XInput + `winmm` polling thread for one assigned button; idle unless enabled and the player is visible.
 - `src-tauri/src/dm_watch.js` — Counts unread video messages from the Instagram inbox list in a short-lived off-screen webview; never opens a conversation. Shares `ig_inbox_rows.js` with the walker.

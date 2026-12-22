@@ -19,7 +19,8 @@
     "windows": {
       "nsis": {
         "installMode": "currentUser",
-        "languages": ["English", "Turkish", "German", "Japanese"]
+        "languages": ["English", "Turkish", "German", "Japanese"],
+        "installerHooks": "windows/installer-hooks.nsh"
       }
     },
     "icon": [
