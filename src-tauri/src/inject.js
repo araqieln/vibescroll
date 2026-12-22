@@ -32,6 +32,7 @@
       friendsTitle: 'Arkadaşlardan gelen DM videoları',
       markWatched: 'İzledim',
       minimize: 'Küçült (yüzen simge)',
+      refreshFeed: 'Akışı yenile',
       quit: 'Tamamen kapat',
       quitConfirm: 'Kapatmak için tekrar bas',
     },
@@ -61,6 +62,7 @@
       friendsTitle: 'Videos sent by friends via DM',
       markWatched: 'Watched',
       minimize: 'Shrink to floating icon',
+      refreshFeed: 'Refresh feed',
       quit: 'Quit completely',
       quitConfirm: 'Click again to quit',
     },
@@ -90,6 +92,7 @@
       friendsTitle: 'DM-Videos von Freunden',
       markWatched: 'Gesehen',
       minimize: 'Zum schwebenden Symbol verkleinern',
+      refreshFeed: 'Feed neu laden',
       quit: 'Ganz beenden',
       quitConfirm: 'Zum Beenden erneut klicken',
     },
@@ -119,6 +122,7 @@
       friendsTitle: '友達からDMで届いた動画',
       markWatched: '視聴済み',
       minimize: 'アイコンに縮小',
+      refreshFeed: 'フィードを更新',
       quit: '完全に終了',
       quitConfirm: 'もう一度押すと終了',
     },
@@ -3062,7 +3066,7 @@
     card.append(avatarWrap, txt, watchedBtn);
   }
 
-  // Left edge: mascot (shrink to bubble), quit. Window-wide buttons only on the leftmost pane.
+  // Left edge: mascot (shrink to bubble), refresh, quit. Window-wide buttons only on the leftmost pane.
   function ensureSideRail() {
     if (!document.body || document.getElementById('vibescroll-rail-host')) return;
     const host = document.createElement('div');
@@ -3135,6 +3139,17 @@
     const mini = button('miniBtn', domEl('img', { src: state.logoDataUri, alt: '' }), () => {
       window.location.href = 'https://vibescroll.internal/minimize';
     });
+    const refresh = button(
+      'refreshBtn',
+      icon(['M23 4v6h-6', 'M1 20v-6h6', 'M3.5 9a9 9 0 0 1 14.9-3.4L23 10', 'M20.5 15a9 9 0 0 1-14.9 3.4L1 14']),
+      () => {
+        if (!state.friendsMode) {
+          pauseAndMute();
+          showSplash();
+        }
+        window.location.href = 'https://vibescroll.internal/reload-pane';
+      }
+    );
     const quit = button('quitBtn', icon(['M18.4 6.6a9 9 0 1 1-12.8 0', 'M12 2v10']), (btn) => {
       if (btn.classList.contains('armed')) {
         window.location.href = 'https://vibescroll.internal/quit';
@@ -3148,7 +3163,7 @@
       }, 2500);
     });
 
-    const rail = domEl('div', { class: 'rail' }, [mini, quit]);
+    const rail = domEl('div', { class: 'rail' }, [mini, refresh, quit]);
     rail.addEventListener('pointerdown', (ev) => ev.stopPropagation());
     shadow.appendChild(rail);
     state.railHost = host;
@@ -3163,6 +3178,7 @@
     const isLeftmost = (state.activePanes[0] || currentPlatformKey()) === currentPlatformKey();
     for (const [id, key, windowWide] of [
       ['miniBtn', 'minimize', true],
+      ['refreshBtn', 'refreshFeed', false],
       ['quitBtn', 'quit', true],
     ]) {
       const btn = root.getElementById(id);

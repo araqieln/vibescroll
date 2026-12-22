@@ -799,6 +799,9 @@ fn handle_internal_command(app: &AppHandle, source_pane: PaneId, nav_url: &Url) 
             "/minimize" => {
                 shared.minimize_to_bubble(&handle);
             }
+            "/reload-pane" => {
+                reload_pane(&handle, source_pane);
+            }
             "/quit" => {
                 crate::quit_app(&handle);
             }
@@ -1011,6 +1014,20 @@ fn close_and_wait(app: &AppHandle, label: &str) {
             thread::sleep(Duration::from_millis(20));
         }
     }
+}
+
+/// Refresh button: recreates the pane so the site serves a brand-new feed behind the loading screen.
+/// A fresh page also drops everything the old one had accumulated in memory.
+fn reload_pane(app: &AppHandle, pane: PaneId) {
+    if pane == PaneId::Friends {
+        trigger_friends_sync_async(app);
+        return;
+    }
+    {
+        let _guard = op_lock().lock().unwrap_or_else(|e| e.into_inner());
+        close_and_wait(app, pane_label(pane));
+    }
+    sync_panes_async(app);
 }
 
 /// Transitions the Friends pane cleanly to the current DM video (using 0ms ping-pong swap when pre-warmed).
