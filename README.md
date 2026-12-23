@@ -79,6 +79,7 @@ On first launch, VibeScroll opens the **Account Setup** screen:
 | **Saver Mode** | Loads only the platform you are watching, frees memory between scrolls, and closes the page as soon as you shrink the player to the bubble (about 4 MB left; opening it again shows the loading screen). Split view and the Friends tab can also be switched off one by one in full mode. |
 | **Floating Mascot Bubble** | The mascot button in the top right corner shrinks the player to a small icon. Drag it anywhere; click it and the player grows back in the nearest corner. |
 | **Game Controller** | Assign one controller button in Settings: press for the next video, hold for the previous one. The game receives the button too, so pick one it does not use. |
+| **Skip Ads** | Sponsored videos in all three feeds are passed over. Can be switched off in Settings. |
 | **Refresh & Quit** | The bottom bar has a refresh button (brand-new feed behind the loading screen). Quit sits in the mascot menu, takes two clicks, and harness hooks respect it. |
 | **Mascot Menu** | Only the mascot is visible in the top right corner. Click it to shrink the player; hover it to unfold Settings, auto-scroll, the AI lock, hide and quit. |
 | **In-App Updates** | A small dot on the mascot and in Settings shows that a new version is out. **Settings → General → Update** downloads, verifies and installs it; settings and sign-ins stay. |

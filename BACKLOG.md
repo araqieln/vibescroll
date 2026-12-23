@@ -19,6 +19,7 @@
 - [x] Single-key hide/show shortcut (v0.4.1)
 - [x] Friends player without loading screens, emoji reactions, instant badge
 - [x] See-through player and click-through
+- [x] Sponsored videos are skipped; fast swiping without lost swipes
 - [x] Game controller button (press = next, hold = previous)
 - [x] Game Mode wheel stops while the video is paused
 - [x] Feed refresh button, complete quit, Desktop/Start Menu shortcuts

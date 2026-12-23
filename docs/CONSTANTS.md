@@ -29,6 +29,9 @@
 | watched after | `3` s or half the video | Friends videos |
 | `MEDIA_AHEAD` | `8` | Friends videos whose direct address is fetched ahead; the player preloads 2 ahead and 1 behind |
 | `REACTIONS` | ❤️ 😂 👍 | Offered by both Instagram and TikTok (`friends_sync.rs` and `13_friends.js`) |
+| `skip_ads` | `true` | Sponsored videos are not shown |
+| `MAX_WAITING_SWIPES` / `MAX_WAIT_MS` | `3` / `4000` ms | Swipes kept in line; longest wait for the next batch |
+| `SWIPE_MS` / `SWIPE_MS_HURRY` | `190` / `110` ms | Slide animation, normal and with swipes waiting |
 | `opacity` / `click_through` | `100` % / `false` | See-through player (`30..=100`); clicks reach the window behind |
 | `IDLE_ALPHA` | `165` of 255 | Bubble without the mouse on it |
 | memory cleanup | `6` / `10` videos | Saver mode on every site / TikTok in full mode, 2.5 s after the last swipe |

@@ -28,6 +28,8 @@ const I18N = {
     tabAiMode: 'AI modu',
     overlaySize: 'Boyut',
     optGlass: 'Saydamlık',
+    optSkipAds: 'Reklamları atla',
+    optSkipAdsSub: 'Akıştaki sponsorlu videolar gösterilmez',
     optClickThrough: 'Tıklamayı geçir',
     optClickThroughSub: 'Tıklamalar arkadaki oyuna ya da pencereye gider. Oynatıcıya basamazsın; kapatmak için sağ alttaki simgeden Ayarları aç.',
     platformsTitle: 'Platformlar',
@@ -177,6 +179,8 @@ const I18N = {
     tabAiMode: 'AI mode',
     overlaySize: 'Size',
     optGlass: 'Transparency',
+    optSkipAds: 'Skip ads',
+    optSkipAdsSub: 'Sponsored videos in the feed are not shown',
     optClickThrough: 'Click through',
     optClickThroughSub: 'Clicks go to the game or window behind. The player cannot be clicked; open Settings from the tray icon to switch this off.',
     platformsTitle: 'Platforms',
@@ -326,6 +330,8 @@ const I18N = {
     tabAiMode: 'KI-Modus',
     overlaySize: 'Größe',
     optGlass: 'Transparenz',
+    optSkipAds: 'Werbung überspringen',
+    optSkipAdsSub: 'Gesponserte Videos im Feed werden nicht gezeigt',
     optClickThrough: 'Klicks durchlassen',
     optClickThroughSub: 'Klicks gehen an das Spiel oder Fenster dahinter. Der Player reagiert nicht; zum Ausschalten die Einstellungen über das Symbol in der Taskleiste öffnen.',
     platformsTitle: 'Plattformen',
@@ -474,6 +480,8 @@ const I18N = {
     tabAiMode: 'AIモード',
     overlaySize: 'サイズ',
     optGlass: '透明度',
+    optSkipAds: '広告をスキップ',
+    optSkipAdsSub: 'フィード内のスポンサー動画を表示しません',
     optClickThrough: 'クリックを通す',
     optClickThroughSub: 'クリックは後ろのゲームやウィンドウに届きます。プレーヤーは操作できません。オフにするにはタスクトレイから設定を開いてください。',
     platformsTitle: 'プラットフォーム',
@@ -623,6 +631,7 @@ const els = {
   glassSlider: document.getElementById('glassSlider'),
   glassVal: document.getElementById('glassVal'),
   clickThrough: document.getElementById('clickThrough'),
+  skipAds: document.getElementById('skipAds'),
   scaleVal: document.getElementById('scaleVal'),
   volumeVal: document.getElementById('volumeVal'),
   portVal: document.getElementById('portVal'),
@@ -1086,6 +1095,7 @@ function renderConfig() {
   els.glassSlider.value = 100 - cfg.opacity;
   els.glassVal.textContent = `${100 - cfg.opacity}%`;
   els.clickThrough.checked = Boolean(cfg.click_through);
+  els.skipAds.checked = cfg.skip_ads !== false;
   els.scaleVal.textContent = `${cfg.scale_percent}%`;
 
   els.debounceSlider.value = cfg.debounce_ms;
@@ -1252,6 +1262,7 @@ els.accentBtns.forEach((btn) => {
   ['gamepadEnabled', 'gamepad_enabled'],
   ['alwaysOnTop', 'always_on_top'],
   ['clickThrough', 'click_through'],
+  ['skipAds', 'skip_ads'],
   ['autoScroll', 'auto_scroll'],
   ['unmuteOnShow', 'unmute_on_show'],
   ['frameless', 'frameless'],

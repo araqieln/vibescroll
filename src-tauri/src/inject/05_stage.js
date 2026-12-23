@@ -62,6 +62,21 @@
     return v && v.isConnected && (v.videoWidth > 0 || v.readyState >= 2);
   }
 
+  // The sites glide to the next video and ignore everything until they arrive. The player animates by itself,
+  // so underneath it they may jump.
+  function makeSiteScrollInstant() {
+    for (const [owner, names] of [[Element.prototype, ['scrollTo', 'scrollBy', 'scrollIntoView']], [window, ['scrollTo', 'scrollBy']]]) {
+      for (const name of names) {
+        const original = owner[name];
+        owner[name] = function (first, ...rest) {
+          const instant = first && typeof first === 'object' ? { ...first, behavior: 'instant' } : first;
+          return arguments.length ? original.call(this, instant, ...rest) : original.call(this);
+        };
+      }
+    }
+  }
+  if (hostKind() === 'tt' || hostKind() === 'yt') makeSiteScrollInstant();
+
   // Keep Instagram/TikTok's IntersectionObserver locked onto the exact staged video
   // by centering its non-fixed parent reel card in the underlying feed viewport.
   function syncSiteViewportToVideo(video) {
@@ -98,6 +113,8 @@
     const loader = document.getElementById('vibescroll-loader');
     const friendsEnd = document.getElementById('vibescroll-friends-end');
     if (friendsEnd) keepNodes.add(friendsEnd);
+    const heldFrame = document.getElementById('vibescroll-held-frame');
+    if (heldFrame) keepNodes.add(heldFrame);
     if (hudHost) keepNodes.add(hudHost);
     if (topHost) keepNodes.add(topHost);
     if (state.menuHost) keepNodes.add(state.menuHost);
@@ -152,6 +169,31 @@
     state.markedPath = applyDiff(state.markedPath, nextPath, 'data-vs-path');
     state.markedAway = applyDiff(state.markedAway, nextAway, 'data-vs-away');
     state.markedDialog = applyDiff(state.markedDialog, nextDialog, 'data-vs-dialog-host');
+  }
+
+  /** The site's own preview picture instead of a black screen until the first frame arrives. */
+  function showCoverWhileLoading(video) {
+    if (video.readyState >= 2 || video.poster) return;
+    let cover = '';
+    if (hostKind() === 'tt') cover = tiktokItem(video)?.video?.cover || '';
+    if (hostKind() === 'ig') {
+      const pictures = [...(findSingleVideoCard(video)?.querySelectorAll('img') || [])];
+      cover = pictures.find((img) => img.naturalHeight >= 400 && img.naturalHeight > img.naturalWidth)?.src || '';
+    }
+    if (cover) video.poster = cover;
+  }
+
+  /** Keeps the last picture on screen: Instagram can remove the video while it loads more. */
+  function holdFrame(video) {
+    if (document.getElementById('vibescroll-held-frame') || !video?.videoWidth) return;
+    const canvas = domEl('canvas', { id: 'vibescroll-held-frame', width: video.videoWidth, height: video.videoHeight });
+    canvas.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;object-fit:cover;z-index:2147483629;pointer-events:none';
+    canvas.getContext('2d').drawImage(video, 0, 0);
+    document.body.appendChild(canvas);
+  }
+
+  function releaseFrame() {
+    document.getElementById('vibescroll-held-frame')?.remove();
   }
 
   function preloadNeighborVideos(current) {

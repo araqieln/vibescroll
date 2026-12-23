@@ -127,7 +127,20 @@
     }, 160);
   }
 
-  function navigateYtShorts(direction) {
+  /** Moves YouTube's own list by whole videos. Its buttons wait about half a second between two steps. */
+  function scrollYtShorts(steps) {
+    const list = document.querySelector('#shorts-container');
+    const items = list ? [...list.querySelectorAll('.reel-video-in-sequence-new')] : [];
+    const height = items.length > 1 ? items[1].offsetTop - items[0].offsetTop : 0;
+    if (height < 200) return false;
+    const at = Math.round(list.scrollTop / height);
+    const target = Math.max(0, Math.min(items.length - 1, at + steps));
+    if (target === at) return false;
+    list.scrollTop = target * height;
+    return true;
+  }
+
+  function clickYtShorts(direction) {
     const navSels =
       direction >= 0
         ? [
@@ -159,6 +172,11 @@
     } else {
       requestMoreReelsFromSite(state.stageVideo, direction);
     }
+  }
+
+  function navigateYtShorts(steps) {
+    const direction = Math.sign(steps);
+    if (!scrollYtShorts(steps)) clickYtShorts(direction);
 
     const v = state.stageVideo;
     if (v && typeof v.animate === 'function') {

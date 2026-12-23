@@ -120,3 +120,16 @@
 - **Date:** 2026-12-23
 - **Decision:** TikTok gets the saver-mode memory cleanup in full mode too, every 10 videos.
 - **Rationale:** 12 swipes take TikTok from about 600 to 700 MB; one cleanup brings it to 534 MB and takes 60 to 80 ms while watching. Taking large sizes off TikTok's quality list was tried and dropped: 716 against 725 MB over three runs each.
+
+## ADR-026: Sponsored Videos Are Passed Over, Not Blocked By A Filter Extension
+- **Date:** 2026-12-23
+- **Decision:** YouTube and TikTok mark ads in the list they send (`adClientParams.isAd`, `isAd`); those entries are removed before the site loads them. On Instagram, and for anything that slips through, a video labelled "Sponsored" is skipped while swiping. Setting `skip_ads`, on by default. Five outside ad and statistics domains are unreachable for all pages (`--host-resolver-rules`). The sites' own logging is left alone.
+- **Rationale:** Feed ads come from the sites' own servers as normal videos, so a request blocker has little to block, lowers no memory (measured) and can break sign-in or likes. If a mark changes, ads show again and nothing else breaks.
+- **Checked:** 8 of 33 upcoming YouTube Shorts were ads. With the setting on, none in 28 TikTok, 19 Instagram and 28 YouTube videos.
+
+## ADR-027: Fast Swiping
+- **Date:** 2026-12-23
+- **Decision:** Swipes faster than a site can follow wait in a line of at most 3 instead of being dropped. YouTube's list is moved directly, because its buttons wait about 0.5 s between steps. Site scrolling underneath the player is instant. While a video loads, its cover is shown; while a site sends the next batch, the last frame stays. Instagram is asked for its next batch early.
+- **Rationale:** Measured with real wheel events, 12 swipes 200 ms apart: TikTok, Instagram and YouTube each took 5. Our own script used about 60 ms over 10 swipes, so the loss was logic, not load. Afterwards Instagram took 12; TikTok kept 75 of 80 swipes 400 ms apart.
+- **Limit:** The sites send 4 to 10 videos at a time and take 1 to 3 s for the next batch. Swiping faster than that has to wait there.
+- **Fixed on the way:** A parked tab was shrunk to 1x1 pixel, after which YouTube lost its place and never moved again. TikTok could skip a video, or freeze when a swipe met a new batch.

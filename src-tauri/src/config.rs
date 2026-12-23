@@ -160,6 +160,8 @@ pub struct AppConfig {
     /// `xinput:<mask>` or `joy:<mask>` as produced by `gamepad::Binding`; empty = not assigned.
     pub gamepad_button: String,
     pub auto_scroll: bool,
+    /// Passes over sponsored videos.
+    pub skip_ads: bool,
     pub unmute_on_show: bool,
     pub volume: f32,
     pub playback_rate: f32,
@@ -198,6 +200,7 @@ impl Default for AppConfig {
             gamepad_enabled: false,
             gamepad_button: String::new(),
             auto_scroll: true,
+            skip_ads: true,
             unmute_on_show: true,
             volume: 0.35,
             playback_rate: 1.0,

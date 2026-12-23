@@ -30,6 +30,7 @@ const INJECT_JS: &str = concat!(
     include_str!("inject/09_instagram.js"),
     include_str!("inject/10_youtube.js"),
     include_str!("inject/11_actions.js"),
+    include_str!("inject/11_ads.js"),
     include_str!("inject/12_tabs.js"),
     include_str!("inject/13_friends.js"),
     include_str!("inject/14_mascot.js"),
@@ -42,8 +43,10 @@ const APP_ICON_PNG: &[u8] = include_bytes!("../icons/128x128.png");
 /// Shared WebView2 browser arguments across ALL webviews (overlay panes + settings + login + sync).
 /// WebView2 requires identical environment options whenever webviews share one data_directory.
 /// Includes process/cache/background-networking caps to keep RAM & CPU minimal.
+/// Outside ad and statistics servers are not reachable at all. The sites' own servers are left alone: they also
+/// carry the videos and the sign-in.
 #[cfg(target_os = "windows")]
-pub(crate) const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,Translate,OptimizationHints,MediaRouter --disable-background-networking --disable-component-update --disable-extensions --disable-sync --autoplay-policy=no-user-gesture-required --renderer-process-limit=3 --disk-cache-size=67108864 --gpu-program-cache-size-kb=8192 --js-flags=--max-old-space-size=256";
+pub(crate) const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,Translate,OptimizationHints,MediaRouter --disable-background-networking --disable-component-update --disable-extensions --disable-sync --autoplay-policy=no-user-gesture-required --renderer-process-limit=3 --disk-cache-size=67108864 --gpu-program-cache-size-kb=8192 --js-flags=--max-old-space-size=256 --host-resolver-rules=\"MAP *.doubleclick.net ~NOTFOUND, MAP *.google-analytics.com ~NOTFOUND, MAP *.googletagmanager.com ~NOTFOUND, MAP *.googlesyndication.com ~NOTFOUND, MAP *.googleadservices.com ~NOTFOUND\"";
 
 const PARK_EVICT_AFTER: Duration = Duration::from_secs(45);
 
@@ -463,7 +466,7 @@ fn ensure_pane_webview(
     let feed = if is_friends { FRIENDS_PLAYER_URL } else { platform.feed_url() };
     let url = Url::parse(feed).map_err(|e| format!("Invalid URL: {e}"))?;
     let boot = format!(
-        "window.__VIBESCROLL_INIT__ = {{ panePlatform: {:?}, friendsMode: {}, friendsUnread: {}, visiblePlatforms: {}, activePanes: {}, isAudioOwner: true, aiMode: {}, updateReady: {}, saverMode: {}, multiStream: {}, friendsEnabled: {}, autoScroll: {}, unmuteOnShow: {}, alwaysOpen: {}, volume: {}, playbackRate: {}, accentHex: {:?}, language: {:?}, logoDataUri: {:?}, startHidden: {} }};\n{}",
+        "window.__VIBESCROLL_INIT__ = {{ panePlatform: {:?}, friendsMode: {}, friendsUnread: {}, visiblePlatforms: {}, activePanes: {}, isAudioOwner: true, aiMode: {}, updateReady: {}, saverMode: {}, skipAds: {}, multiStream: {}, friendsEnabled: {}, autoScroll: {}, unmuteOnShow: {}, alwaysOpen: {}, volume: {}, playbackRate: {}, accentHex: {:?}, language: {:?}, logoDataUri: {:?}, startHidden: {} }};\n{}",
         if is_friends { "friends" } else { platform.id() },
         is_friends,
         unread,
@@ -472,6 +475,7 @@ fn ensure_pane_webview(
         cfg.is_ai_mode(),
         crate::updates::is_ready(app),
         cfg.saver_mode,
+        cfg.skip_ads,
         cfg.multi_on(),
         cfg.friends_on(),
         cfg.auto_scroll,
@@ -705,7 +709,7 @@ fn sync_js_flags_on_webview(
         "null".to_string()
     };
     let script = format!(
-        "window.__VIBESCROLL__?.syncState({{ visiblePlatforms: {}, activePanes: {}, friendsUnread: {}, friends: {}, isAudioOwner: true, aiMode: {}, updateReady: {}, saverMode: {}, multiStream: {}, friendsEnabled: {}, autoScroll: {}, unmuteOnShow: {}, alwaysOpen: {}, {}playbackRate: {}, accentHex: {:?}, language: {:?} }});",
+        "window.__VIBESCROLL__?.syncState({{ visiblePlatforms: {}, activePanes: {}, friendsUnread: {}, friends: {}, isAudioOwner: true, aiMode: {}, updateReady: {}, saverMode: {}, skipAds: {}, multiStream: {}, friendsEnabled: {}, autoScroll: {}, unmuteOnShow: {}, alwaysOpen: {}, {}playbackRate: {}, accentHex: {:?}, language: {:?} }});",
         switcher_json(cfg),
         active_panes_json(active_panes),
         unread,
@@ -713,6 +717,7 @@ fn sync_js_flags_on_webview(
         cfg.is_ai_mode(),
         crate::updates::is_ready(app),
         cfg.saver_mode,
+        cfg.skip_ads,
         cfg.multi_on(),
         cfg.friends_on(),
         cfg.auto_scroll,
@@ -804,10 +809,8 @@ fn reconcile_panes_locked(
         } else if let Some(wv) = app.get_webview(pane_label(candidate)) {
             let _ = wv.eval("window.__VIBESCROLL__?.pauseAndMute();");
             let _ = wv.hide();
-            let _ = wv.set_bounds(Rect {
-                position: PhysicalPosition::new(-4000, -4000).into(),
-                size: PhysicalSize::new(1, 1).into(),
-            });
+            // Out of sight at full size: YouTube loses its place in the list when the page shrinks
+            let _ = wv.set_position(PhysicalPosition::new(-4000, -4000));
             set_low_memory(&wv, true);
             parked_map()
                 .lock()

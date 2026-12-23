@@ -183,117 +183,176 @@
     }, 2500);
   }
 
+  const MAX_WAITING_SWIPES = 3;
+  // The sites send 7 to 10 videos at a time; at the end of such a batch the next one is waited for
+  const MAX_WAIT_MS = 4000;
+  const nextFrame = () => new Promise((r) => requestAnimationFrame(r));
+
+  /**
+   * One swipe. Swipes that come faster than the site can follow wait in line instead of being lost;
+   * the line is short, so the feed stops soon after the user does.
+   */
   function navigateFeed(direction) {
     if (state.navigating || state.hidden || hasOpenSiteDialog()) return;
-    const now = Date.now();
-    const minGap = hostKind() === 'yt' ? 280 : 220;
-    const gap = now - state.lastAdvanceAt;
-    if (gap < minGap) return;
-    scheduleTrim();
+    const dir = direction >= 0 ? 1 : -1;
+    if (state.friendsMode) {
+      beginSwipe(dir);
+      navigateFriends(dir);
+      return;
+    }
+    // Turning around drops what was still waiting in the other direction
+    const waiting = state.waitingSwipes * dir > 0 ? state.waitingSwipes : 0;
+    state.waitingSwipes = Math.max(-MAX_WAITING_SWIPES, Math.min(MAX_WAITING_SWIPES, waiting + dir));
+    if (!state.swiping) runSwipes();
+  }
 
-    const rapidSwipe = gap < 380;
-    state.lastAdvanceAt = now;
+  async function runSwipes() {
+    state.swiping = true;
+    try {
+      while (state.waitingSwipes && !state.hidden) {
+        const dir = Math.sign(state.waitingSwipes);
+        state.waitingSwipes -= dir;
+        beginSwipe(dir);
+        const moved = await (hostKind() === 'yt' ? swipeYouTube(dir) : swipeFeed(dir));
+        if (!moved) state.waitingSwipes = 0;
+      }
+    } finally {
+      state.swiping = false;
+      setLoadingIndicator(false);
+      if (state.stageVideo?.isConnected) setTimeout(releaseFrame, SWIPE_MS);
+    }
+  }
+
+  function beginSwipe(dir) {
+    scheduleTrim();
+    state.lastAdvanceAt = Date.now();
     state.lastTime = 0;
     state.stallTicks = 0;
-    state.pendingDirection = direction >= 0 ? 1 : -1;
-    state.switchingUntil = now + 450;
-    state.navToken += 1;
-    const myNavToken = state.navToken;
+    state.pendingDirection = dir;
+    state.switchingUntil = Date.now() + 450;
     setShareOpen(false);
     if (state.hudEls) {
       state.hudEls.dock.classList.remove('has-pop');
       state.hudEls.statsPop?.classList.remove('open');
     }
+  }
 
-    if (state.friendsMode) {
-      navigateFriends(state.pendingDirection);
-      return;
+  async function swipeYouTube(dir) {
+    const start = Date.now();
+    const isLate = () => state.hidden || Date.now() - start > MAX_WAIT_MS;
+    for (;;) {
+      const before = location.pathname;
+      // YouTube can jump over several videos at once, so nothing has to wait
+      const steps = dir + state.waitingSwipes;
+      state.waitingSwipes = 0;
+      navigateYtShorts(steps);
+      for (let askedAt = Date.now(); location.pathname === before; ) {
+        if (isLate()) return false;
+        if (Date.now() - start > 250) setLoadingIndicator(true);
+        if (Date.now() - askedAt > 300) {
+          askedAt = Date.now();
+          if (!scrollYtShorts(dir)) clickYtShorts(dir);
+        }
+        await nextFrame();
+      }
+      if (!isSponsored(state.stageVideo) || isLate()) return true;
     }
+  }
 
-    if (hostKind() === 'yt') {
-      navigateYtShorts(state.pendingDirection);
-      return;
-    }
+  /** TikTok's cards. They are only ever added at the end, so a number keeps its card even after a redraw. */
+  function tiktokCards() {
+    return [...document.querySelectorAll('article')];
+  }
 
-    const current = state.stageVideo;
-    const videos = getOrderedFeedVideos();
-    const idx = current ? videos.indexOf(current) : -1;
-    const targetIdx = idx >= 0 ? idx + state.pendingDirection : -1;
-    const targetVideo =
-      targetIdx >= 0 && targetIdx < videos.length ? videos[targetIdx] : null;
-
+  /** The next mounted video: `{ video, at }`, where `at` is its card number on TikTok. */
+  function nextVideo(from, at, dir) {
     if (hostKind() === 'tt') {
-      const navSel =
-        state.pendingDirection >= 0
-          ? '[data-e2e="feed-navigation-next"]'
-          : '[data-e2e="feed-navigation-prev"]';
-      const ttNavBtn = document.querySelector(navSel);
-      if (ttNavBtn && !ttNavBtn.disabled) {
-        clickNativeSafely(ttNavBtn);
-      } else {
-        requestMoreReelsFromSite(current, state.pendingDirection);
+      const cards = tiktokCards();
+      for (let i = at + dir; i >= 0 && i < cards.length; i += dir) {
+        const video = cards[i].querySelector('video');
+        if (video) return { video, at: i };
       }
-      if (targetVideo && targetVideo !== current) {
-        transitionToVideo(targetVideo, state.pendingDirection, true, rapidSwipe);
-        return;
-      }
-    } else if (targetVideo && targetVideo !== current) {
-      // Transition cleanly by exactly 1 video; sync underlying viewport only near feed edges
-      // so Instagram lazy-loads the next neighbor without disrupting smooth mid-feed swipes.
-      if (
-        (state.pendingDirection > 0 && targetIdx >= videos.length - 2) ||
-        (state.pendingDirection < 0 && targetIdx <= 1)
-      ) {
-        setTimeout(() => {
-          if (state.stageVideo === targetVideo) {
-            syncSiteViewportToVideo(targetVideo);
-          }
-        }, 160);
-      }
-      transitionToVideo(targetVideo, state.pendingDirection, true, rapidSwipe);
+      return null;
+    }
+    const videos = getOrderedFeedVideos();
+    let index = videos.indexOf(from);
+    if (index < 0) {
+      // Instagram replaced the video on screen: go on from where its list stands
+      const middle = window.innerHeight / 2;
+      const distance = (v) => {
+        const r = (findSingleVideoCard(v) || v).getBoundingClientRect();
+        return Math.abs(r.top + r.height / 2 - middle);
+      };
+      index = videos.reduce((best, v, i) => (best < 0 || distance(v) < distance(videos[best]) ? i : best), -1);
+    }
+    const video = videos[index + dir];
+    return video ? { video, at: -1 } : null;
+  }
+
+  /** `tries` counts up: the card right after may be a photo post without a video. */
+  function askSiteForNext(from, at, dir, tries) {
+    if (hostKind() !== 'tt') {
+      requestMoreReelsFromSite(from, dir);
       return;
     }
+    // While it adds cards TikTok can miss that the list moved; going one card further wakes it up
+    const card = tiktokCards()[at + dir * tries];
+    if (card) card.scrollIntoView({ block: 'center', behavior: 'instant' });
+    else clickNativeSafely(document.querySelector(`[data-e2e="feed-navigation-${dir > 0 ? 'next' : 'prev'}"]`));
+  }
 
-    // Reached the edge of currently mounted DOM videos: ask the site feed to mount one more
-    setLoadingIndicator(true);
-    if (hostKind() !== 'tt') {
-      requestMoreReelsFromSite(current, state.pendingDirection);
+  /**
+   * Instagram asks for more reels only once the end of its list is in view, and the answer takes seconds.
+   * With few left, the list is shown its end for a moment underneath the player.
+   */
+  async function loadInstagramAhead() {
+    const videos = getOrderedFeedVideos();
+    const left = videos.length - 1 - videos.indexOf(state.stageVideo);
+    if (hostKind() !== 'ig' || left > 6 || Date.now() - state.askedAheadAt < 3500) return;
+    const list = findScrollableFeedContainer(state.stageVideo);
+    if (!list) return;
+    state.askedAheadAt = Date.now();
+    await new Promise((r) => setTimeout(r, SWIPE_MS));
+    list.scrollTop = list.scrollHeight;
+    await new Promise((r) => setTimeout(r, 120));
+    syncSiteViewportToVideo(state.stageVideo);
+  }
+
+  async function swipeFeed(dir) {
+    let from = state.stageVideo;
+    const shown = tiktokCards().findIndex((card) => card.contains(from));
+    let at = shown >= 0 ? shown : state.tiktokAt;
+    const start = Date.now();
+    let askedAt = 0;
+    let tries = 0;
+    while (Date.now() - start < MAX_WAIT_MS) {
+      if (state.hidden || hasOpenSiteDialog()) return false;
+      const next = nextVideo(from, at, dir);
+      if (next && isSponsored(next.video)) {
+        from = next.video;
+        at = next.at;
+        syncSiteViewportToVideo(from);
+        askedAt = 0;
+        tries = 0;
+      } else if (next) {
+        const hurry = state.waitingSwipes !== 0;
+        state.tiktokAt = next.at;
+        transitionToVideo(next.video, dir, true, hurry);
+        // The site has to be moved along, or it does not load the one after this
+        syncSiteViewportToVideo(next.video);
+        if (dir > 0) loadInstagramAhead();
+        if (hurry) await new Promise((r) => setTimeout(r, SWIPE_MS_HURRY - 20));
+        return true;
+      } else if (Date.now() - askedAt > 350) {
+        holdFrame(from);
+        tries = (tries % 3) + 1;
+        askSiteForNext(from, at, dir, tries);
+        askedAt = Date.now();
+      }
+      if (Date.now() - start > 250) setLoadingIndicator(true);
+      await nextFrame();
     }
-
-    const pollNext = (attempt) => {
-      if (state.navToken !== myNavToken || state.stageVideo !== current) {
-        setLoadingIndicator(false);
-        return;
-      }
-      const fresh = getOrderedFeedVideos();
-      const newIdx = current ? fresh.indexOf(current) : -1;
-      let next = null;
-
-      if (state.pendingDirection > 0) {
-        // Strictly move forward (index > newIdx) — never wrap back to an earlier video at index 0
-        if (newIdx >= 0 && newIdx + 1 < fresh.length) {
-          next = fresh[newIdx + 1];
-        } else if (newIdx < 0) {
-          next = fresh.find((v) => v !== current && !v.paused && hasRenderableVideo(v));
-        }
-      } else {
-        if (newIdx > 0) {
-          next = fresh[newIdx - 1];
-        }
-      }
-
-      if (next && next !== current) {
-        transitionToVideo(next, state.pendingDirection, true, false);
-      } else if (attempt < 7) {
-        if (attempt === 3 && hostKind() !== 'tt') {
-          requestMoreReelsFromSite(current, state.pendingDirection);
-        }
-        setTimeout(() => pollNext(attempt + 1), 160);
-      } else {
-        setLoadingIndicator(false);
-      }
-    };
-    setTimeout(() => pollNext(0), 150);
+    return false;
   }
 
   document.addEventListener(
@@ -363,6 +422,15 @@
       if (Math.abs(dy) < 4) return;
 
       const now = Date.now();
+      // A wheel notch arrives as one big step and always counts; the pause only catches doubled events
+      if (Math.abs(dy) >= 80) {
+        if (now - state.wheelLastAt < 40) return;
+        state.wheelLastAt = now;
+        state.wheelAccum = 0;
+        navigateFeed(dy > 0 ? 1 : -1);
+        return;
+      }
+      // Touchpads send a stream of small steps that runs on after the finger has left.
       // Reset accumulator on pause or direction reversal for crisp back-and-forth control
       if (now - state.wheelLastAt > 180 || (state.wheelAccum !== 0 && Math.sign(dy) !== Math.sign(state.wheelAccum))) {
         state.wheelAccum = 0;
@@ -373,7 +441,7 @@
       if (Math.abs(state.wheelAccum) >= 35) {
         const dir = state.wheelAccum > 0 ? 1 : -1;
         state.wheelAccum = 0;
-        navigateFeed(dir);
+        if (now - state.lastAdvanceAt >= 220) navigateFeed(dir);
       }
     },
     { passive: false, capture: true }

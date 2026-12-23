@@ -201,6 +201,7 @@
     aiMode: Boolean(init.aiMode),
     updateReady: Boolean(init.updateReady),
     saverMode: Boolean(init.saverMode),
+    skipAds: init.skipAds !== false,
     // Close to the limit: loading the page leaves the first pile behind
     videosSinceTrim: 5,
     multiStream: init.multiStream !== false,
@@ -254,6 +255,9 @@
     markedSheet: new Set(),
     markedSheetPath: new Set(),
     commentsMode: false,
-    navToken: 0,
+    waitingSwipes: 0,
+    swiping: false,
+    tiktokAt: 0,
+    askedAheadAt: 0,
   };
 

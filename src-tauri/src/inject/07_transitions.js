@@ -1,3 +1,6 @@
+  const SWIPE_MS = 190;
+  const SWIPE_MS_HURRY = 110;
+
   function finishTransition(prevVideo, nextVideo) {
     state.activeAnims = [];
     state.animating = false;
@@ -49,6 +52,7 @@
     }
 
     state.stageVideo = nextVideo;
+    showCoverWhileLoading(nextVideo);
     state.userPaused = false;
     state.lastTime = nextVideo.currentTime || 0;
     state.stallTicks = 0;
@@ -112,7 +116,7 @@
     const enterFrom = direction >= 0 ? 'translate3d(0, 100%, 0)' : 'translate3d(0, -100%, 0)';
     const leaveTo = direction >= 0 ? 'translate3d(0, -100%, 0)' : 'translate3d(0, 100%, 0)';
     const timing = {
-      duration: 210,
+      duration: state.waitingSwipes ? SWIPE_MS_HURRY : SWIPE_MS,
       easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
       fill: 'none',
     };

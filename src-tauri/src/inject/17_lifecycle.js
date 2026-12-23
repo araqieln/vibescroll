@@ -208,7 +208,11 @@
 
     if (state.hidden || state.animating || hasOpenSiteDialog()) return;
     const v = state.stageVideo;
-    if (!v || !v.isConnected) return;
+    if (!v || !v.isConnected) {
+      if (!state.swiping) refreshStageIfNeeded();
+      return;
+    }
+    if (!state.swiping) releaseFrame();
 
     if (hostKind() === 'yt' && location.pathname.startsWith('/shorts/')) {
       if (state.lastYtPath && state.lastYtPath !== location.pathname) {
@@ -269,7 +273,7 @@
     const ended = v.ended || cur >= dur - 0.2;
     state.lastTime = cur;
 
-    if (loopedBack || ended) {
+    if ((loopedBack || ended) && !state.swiping) {
       navigateFeed(1);
     }
   }, 400);
@@ -320,6 +324,7 @@
       if (typeof patch.aiMode === 'boolean') state.aiMode = patch.aiMode;
       if (typeof patch.updateReady === 'boolean') state.updateReady = patch.updateReady;
       if (typeof patch.saverMode === 'boolean') state.saverMode = patch.saverMode;
+      if (typeof patch.skipAds === 'boolean') state.skipAds = patch.skipAds;
       if (typeof patch.multiStream === 'boolean') state.multiStream = patch.multiStream;
       if (typeof patch.friendsEnabled === 'boolean') state.friendsEnabled = patch.friendsEnabled;
       if (typeof patch.autoScroll === 'boolean') state.autoScroll = patch.autoScroll;
