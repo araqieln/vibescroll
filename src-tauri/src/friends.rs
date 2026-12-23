@@ -221,6 +221,10 @@ impl InnerFriends {
 }
 
 fn is_generic_name(name: &str) -> bool {
+    // Up to 2026-12-23 the count of unread messages could be taken for the name
+    if name.len() <= 3 && name.bytes().all(|b| b.is_ascii_digit()) {
+        return true;
+    }
     matches!(name.trim().to_ascii_lowercase().as_str(), "" | "friend" | "instagram" | "tiktok")
 }
 

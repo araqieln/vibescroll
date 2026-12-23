@@ -1,6 +1,6 @@
   // X is read, not watched: the site's own feed fills the pane, with its own reply, repost and like buttons.
-  // Only the tabs, the mascot and a refresh button lie on top. Nothing here depends on how X names its parts,
-  // because X shows different pages to different accounts.
+  // Only the tabs, the mascot, a refresh button and a switch for X's own menu lie on top. Accounts can get
+  // different versions of X: where its parts have other names, more of the page stays visible and nothing breaks.
   const X_AD_LABEL = /^(ad|promoted|reklam|sponsorlu|anzeige|gesponsert|広告|プロモーション)$/i;
   const X_FAILSAFE_MS = 5000;
 
@@ -10,10 +10,12 @@
 
   /** X's own windows (reply, photo) have buttons where ours lie. */
   function syncReaderControls() {
-    const covered = [...document.querySelectorAll('[role="dialog"], [aria-modal="true"]')].some((d) => {
+    const fullPage = /^\/compose\/|\/(photo|video)\/\d+$/.test(location.pathname);
+    const covered = fullPage || [...document.querySelectorAll('[role="dialog"], [aria-modal="true"]')].some((d) => {
       const r = d.getBoundingClientRect();
       return r.width > 200 && r.height > 300 && getComputedStyle(d).visibility !== 'hidden';
     });
+    document.documentElement.classList.toggle('vs-covered', covered);
     for (const id of ['vibescroll-top-host', 'vibescroll-hud-host']) {
       const host = document.getElementById(id);
       if (host) host.style.display = covered ? 'none' : 'block';
@@ -34,9 +36,60 @@
     }
   }
 
+  function findRail() {
+    return document.querySelector('header[role="banner"]');
+  }
+
+  function setRailOpen(open) {
+    state.railOpen = open;
+    document.documentElement.classList.toggle('vs-rail-open', open);
+    syncHudIcons();
+  }
+
+  if (isReader()) {
+    // Choosing something in the menu, or clicking beside it, closes it
+    document.addEventListener('click', (ev) => {
+      if (state.railOpen && ev.target.id !== 'vibescroll-hud-host') setTimeout(() => setRailOpen(false), 0);
+    }, true);
+    document.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape' && state.railOpen) setRailOpen(false);
+    }, true);
+  }
+
+  /** The feed tabs are hidden, so the first one ("For you") has to be the chosen one. */
+  function chooseMainFeed() {
+    const tab = document.querySelector('[data-testid="primaryColumn"] [role="tablist"] [role="tab"]');
+    if (state.feedChosen || !tab) return;
+    state.feedChosen = true;
+    if (tab.getAttribute('aria-selected') === 'false') tab.click();
+  }
+
+  /** X keeps what was scrolled past as well; cleaned up once the user stops to read. */
+  function trimWhileReading() {
+    const moved = Math.abs(window.scrollY - (state.readerY || 0));
+    state.readerY = window.scrollY;
+    if (moved > 40) {
+      state.readerPath = (state.readerPath || 0) + moved;
+      state.readerStill = 0;
+    } else if (++state.readerStill >= 8 && state.readerPath > window.innerHeight * 6) {
+      state.readerPath = 0;
+      window.location.href = 'https://vibescroll.internal/trim-memory';
+    }
+  }
+
   function maintainReader() {
     if (state.hidden) return;
-    document.documentElement.classList.add('vs-reader');
+    const root = document.documentElement;
+    const isHome = location.pathname === '/home';
+    root.classList.add('vs-reader');
+    root.classList.toggle('vs-x-home', isHome);
+    if (document.body) root.style.setProperty('--vs-x-bg', getComputedStyle(document.body).backgroundColor);
+    if (isHome) chooseMainFeed();
+    if (Boolean(findRail()) !== state.railFound) {
+      state.railFound = Boolean(findRail());
+      syncHudIcons();
+    }
+    trimWhileReading();
     hideReaderAds();
     syncReaderControls();
     const waited = Date.now() - state.bootAt > X_FAILSAFE_MS && document.readyState === 'complete';

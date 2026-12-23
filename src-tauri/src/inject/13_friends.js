@@ -251,10 +251,10 @@
       return;
     }
     const player = isFriendsPlayer();
-    const key = JSON.stringify([it.id, it.sender, it.avatar, it.reaction, it.reaction_state, it.reply_state, friendsIndex(), state.friends.queue.length, state.language, player]);
+    const key = JSON.stringify([it.id, it.sender, it.avatar, it.reaction, it.reaction_state, replyNews(it), state.replyOpen, friendsIndex(), state.friends.queue.length, state.language, player]);
     if (!host) {
       host = domEl('div', { id: 'vibescroll-friends-badge' });
-      host.style.cssText = 'position:fixed;left:12px;bottom:86px;z-index:2147483644';
+      host.style.cssText = 'position:fixed;left:12px;bottom:98px;z-index:2147483644';
       appendStyle(host.attachShadow({ mode: 'open' }), `
           .card {
             display: inline-flex;
@@ -332,16 +332,21 @@
           .react:disabled { cursor: default; }
           .react svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
           .sub.sent { color: #86efac; }
-          form { position: absolute; left: 0; bottom: calc(100% + 8px); width: min(300px, calc(100vw - 24px)); box-sizing: border-box;
-            display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 14px; border-radius: 18px; background: rgba(14, 14, 18, 0.94);
-            border: 1px solid rgba(255, 255, 255, 0.18); box-shadow: 0 8px 26px rgba(0, 0, 0, 0.6); }
-          form[hidden] { display: none; }
-          input { all: unset; flex: 1; min-width: 0; color: #fff; font: 500 13px "Segoe UI", system-ui, sans-serif; }
-          input::placeholder { color: #a1a1aa; }
-          form button { all: unset; flex-shrink: 0; padding: 6px 12px; border-radius: 999px; background: #22c55e; color: #052e16;
-            font: 700 12px "Segoe UI", system-ui, sans-serif; cursor: pointer; }
-          form button:disabled { opacity: 0.4; cursor: default; }
-          form button:focus-visible { outline: 2px solid #fff; }
+          /* Writing: the same pill turns into the text field */
+          .card.writing { box-sizing: border-box; width: min(420px, calc(100vw - 24px)); background: rgba(14, 14, 18, 0.96);
+            border-color: rgba(255, 255, 255, 0.3); animation: vs-widen 0.2s cubic-bezier(0.22, 1, 0.36, 1); }
+          form { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; }
+          input { all: unset; flex: 1; min-width: 0; padding: 6px 2px; color: #fff; font: 400 14px "Segoe UI", system-ui, sans-serif; }
+          input::placeholder { color: #8b8b94; }
+          .send, .cancel { all: unset; box-sizing: border-box; flex-shrink: 0; width: 30px; height: 30px; border-radius: 50%;
+            display: grid; place-items: center; cursor: pointer; color: #a1a1aa; transition: background 0.14s ease, color 0.14s ease; }
+          .cancel:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
+          .send { background: #fff; color: #0e0e12; }
+          .send:disabled { background: transparent; color: #55555e; cursor: default; }
+          .send:focus-visible, .cancel:focus-visible { outline: 2px solid #22c55e; }
+          .send svg, .cancel svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+          @keyframes vs-widen { from { width: 200px; } }
+          @media (prefers-reduced-motion: reduce) { .card.writing { animation: none; } }
           .back { padding: 6px 12px; background: rgba(255, 255, 255, 0.14); font-size: 11.5px; font-weight: 700; white-space: nowrap; }
           .back:hover { background: rgba(255, 255, 255, 0.24); }
           .react:focus-visible, .back:focus-visible { outline: 2px solid #22c55e; }
@@ -351,11 +356,13 @@
       document.body.appendChild(host);
     }
     host.style.display = state.dialogWasOpen ? 'none' : 'block';
+    // News must not replace the field while the user is typing in it
+    if (state.replyOpen && host.shadowRoot.querySelector('form')) return;
     if (host.dataset.key === key) return;
     host.dataset.key = key;
 
     const isTt = it.platform === 'tiktok';
-    const name = String(it.sender || 'friend');
+    const name = /^(friend|\d{1,3})?$/.test(it.sender || '') ? tHud('friendName') : it.sender;
     const letter = () => domEl('div', { class: 'avatar-fallback', text: (name.match(/\p{L}|\d/u) || ['?'])[0] });
     let face = letter();
     if (it.avatar) {
@@ -370,7 +377,7 @@
           svgEl('circle', { cx: 17.5, cy: 6.5, r: 0.9 }),
         ];
     const failed = it.reaction_state === 'failed' || it.reply_state === 'failed';
-    const news = failed ? 'reactFailed' : { sending: 'replySending', sent: 'replySent' }[it.reply_state];
+    const news = failed ? 'reactFailed' : { sending: 'replySending', sent: 'replySent' }[replyNews(it)];
     const parts = [
       domEl('div', { class: 'avatar-wrap' }, [
         face,
@@ -410,8 +417,7 @@
       write.disabled = it.reply_state === 'sending';
       write.addEventListener('click', (ev) => {
         ev.stopPropagation();
-        if (state.replyOpen) closeReply();
-        else openReply(it, name);
+        openReply();
       });
       parts.push(write);
     } else {
@@ -422,25 +428,43 @@
       });
       parts.push(back);
     }
-    const card = domEl('div', { class: 'card' }, parts);
+    const card = domEl('div', { class: `card${state.replyOpen ? ' writing' : ''}` }, state.replyOpen ? [parts[0], replyField(it)] : parts);
     card.addEventListener('pointerdown', (ev) => ev.stopPropagation());
     host.shadowRoot.querySelector('.card')?.remove();
     host.shadowRoot.appendChild(card);
   }
 
-  /** A small box above the card. What was typed stays there if it could not be sent. */
-  function openReply(it, name) {
-    const root = document.getElementById('vibescroll-friends-badge')?.shadowRoot;
-    if (!root) return;
-    root.querySelector('form')?.remove();
-    const input = domEl('input', { type: 'text', maxlength: 500, autocomplete: 'off', placeholder: tHud('replyTo').replace('{name}', name) });
-    const send = domEl('button', { type: 'submit', text: tHud('replySend') });
-    const form = domEl('form', null, [input, send]);
+  function openReply() {
+    state.replyOpen = true;
+    ensureFriendsSenderBadge();
+    document.getElementById('vibescroll-friends-badge')?.shadowRoot.querySelector('input')?.focus();
+  }
+
+  function closeReply() {
+    if (!state.replyOpen) return;
+    state.replyOpen = false;
+    ensureFriendsSenderBadge();
+  }
+
+  /** The text field inside the pill. What was typed stays if it could not be sent. */
+  function replyField(it) {
+    const icon = (shapes) => svgEl('svg', { viewBox: '0 0 24 24' }, shapes);
+    const input = domEl('input', { type: 'text', maxlength: 500, autocomplete: 'off', placeholder: tHud('replyHint'), 'aria-label': tHud('reply') });
+    const send = domEl('button', { type: 'submit', class: 'send', title: tHud('replySend'), 'aria-label': tHud('replySend') }, [
+      icon([svgEl('line', { x1: 12, y1: 19, x2: 12, y2: 5 }), svgEl('polyline', { points: '5 12 12 5 19 12' })]),
+    ]);
+    const cancel = domEl('button', { type: 'button', class: 'cancel', title: tHud('replyCancel'), 'aria-label': tHud('replyCancel') }, [
+      icon([svgEl('line', { x1: 18, y1: 6, x2: 6, y2: 18 }), svgEl('line', { x1: 6, y1: 6, x2: 18, y2: 18 })]),
+    ]);
+    const form = domEl('form', null, [input, cancel, send]);
     if (state.replyDraft?.id === it.id) input.value = state.replyDraft.text;
     const check = () => { send.disabled = !input.value.trim(); };
-    input.addEventListener('input', check);
+    input.addEventListener('input', () => {
+      state.replyDraft = { id: it.id, text: input.value };
+      check();
+    });
     check();
-    form.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+    cancel.addEventListener('click', closeReply);
     form.addEventListener('click', (ev) => ev.stopPropagation());
     form.addEventListener('keydown', (ev) => {
       ev.stopPropagation();
@@ -450,19 +474,22 @@
       ev.preventDefault();
       const text = input.value.trim();
       if (!text) return;
-      state.replyDraft = { id: it.id, text };
       it.reply_state = 'sending';
       closeReply();
-      ensureFriendsSenderBadge();
       friendsSend('friends-reply', { id: it.id, t: text });
     });
-    root.appendChild(form);
-    state.replyOpen = true;
-    input.focus();
+    return form;
   }
 
-  function closeReply() {
-    state.replyOpen = false;
-    document.getElementById('vibescroll-friends-badge')?.shadowRoot?.querySelector('form')?.remove();
+  /** "Sent" is news for a few seconds only; then the draft is no longer needed either. */
+  function replyNews(it) {
+    if (it.reply_state !== 'sent') return it.reply_state;
+    const sent = (state.repliesSent ||= new Map());
+    if (!sent.has(it.id)) {
+      sent.set(it.id, Date.now());
+      state.replyDraft = null;
+      setTimeout(ensureFriendsSenderBadge, 4100);
+    }
+    return Date.now() - sent.get(it.id) < 4000 ? 'sent' : '';
   }
 

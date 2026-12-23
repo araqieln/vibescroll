@@ -156,11 +156,18 @@
 
 ## ADR-032: X Is Read, Not Watched
 - **Date:** 2026-12-23
-- **Decision:** The X tab shows x.com/home itself with only the tabs, the mascot and a refresh button on top. Likes, reposts and replies are X's own buttons. The script uses no names of X's internals beyond `article`, `dialog` and the language mark on written text.
-- **Rationale:** X currently serves two different front ends, and the new one has none of the marks older scripts rely on.
+- **Decision:** The X tab shows x.com/home itself. X's menu waits off-screen on the left and opens with a button; the box for new posts and the feed tabs are hidden, and "For you" is chosen once. The tabs get a strip of their own at the top. Likes, reposts and replies are X's own buttons. Full-page views (writing a reply, photos) get the whole pane.
+- **Rationale:** At this width X spends 68 of 480 pixels on its menu and the first 170 on tabs and the box for new posts; the user only wants to read.
+- **Limit:** X currently serves two different front ends. Seen signed in on 2026-12-23: the older one, whose marks (`data-testid`) the hiding relies on. In the newer one more of the page stays visible, nothing breaks.
+- **Memory:** X keeps what was scrolled past (761 to 794 MB). The page now cleans up after six screens, once the user stops to read: 721 MB while scrolling, 610 MB afterwards.
 
 ## ADR-033: Memory In Full Mode
 - **Date:** 2026-12-23. Replaces ADR-025 and the memory cleanup of ADR-018.
 - **Decision:** Every site gets the cleanup, every 4 videos. Only the tab left last stays loaded, for 20 s. The hidden Instagram inbox runs at WebView2's low memory level and is cleaned up with every report.
 - **Rationale:** Private working set, 2026-12-23. After 20 swipes: Instagram 801 and 769 MB before, 702 and 688 MB after; TikTok (517, 578 against 541, 550) and YouTube (487, 397 against 392, 408) show no clear difference. YouTube, Instagram and TikTok opened one after the other: 921 MB before and 803 after, 20 s later 846 and 633. The open inbox costs about 97 MB instead of 150. One cleanup takes one frame of 45 to 60 ms.
 - **Tried without effect on TikTok:** smaller media buffers, a GPU memory limit, low-end device mode, GPU in the browser process (544 to 577 MB, within the spread), Chromium's memory pressure signal, the older graphics backend (more, not less), and emptying the buffers of Instagram videos already passed (15 MB, but going back then waits). The page's own JavaScript uses only about 90 MB; the rest is the site's code, pictures, video and graphics buffers.
+
+## ADR-034: No Forced H.264
+- **Date:** 2026-12-23
+- **Decision:** The sites keep choosing the video format; there is no "h264ify" setting.
+- **Rationale:** Measured with the browser's own media report: Instagram already sends H.264 only, YouTube AV1, TikTok mostly HEVC, and all of it is decoded by the graphics card (RTX 5090). Hiding AV1, VP9 and HEVC from YouTube gave 401 and 370 MB against 448 and 359 MB, so no difference. Such a filter helps computers whose graphics card cannot decode AV1 or VP9.

@@ -399,6 +399,12 @@
         ]),
       ]),
       domEl('div', { class: 'dock', id: 'dock' }, [
+        domEl('button', { id: 'railBtn', type: 'button', 'aria-expanded': 'false' }, [
+          icon(null, [
+            svgEl('rect', { x: 3, y: 4, width: 18, height: 16, rx: 3 }),
+            svgEl('line', { x1: 9, y1: 4, x2: 9, y2: 20 }),
+          ]),
+        ]),
         domEl('button', { id: 'likeBtn', type: 'button', title: 'Like' }, [
           icon(null, [
             svgEl('path', {
@@ -491,6 +497,7 @@
     const progFill = shadow.getElementById('progFill');
     const timeCur = shadow.getElementById('timeCur');
     const timeDur = shadow.getElementById('timeDur');
+    const railBtn = shadow.getElementById('railBtn');
     const likeBtn = shadow.getElementById('likeBtn');
     const saveBtn = shadow.getElementById('saveBtn');
     const repostBtn = shadow.getElementById('repostBtn');
@@ -522,6 +529,7 @@
       progFill,
       timeCur,
       timeDur,
+      railBtn,
       likeBtn,
       saveBtn,
       repostBtn,
@@ -612,6 +620,11 @@
         openCommentsDrawer();
       });
     }
+
+    railBtn.addEventListener('click', (ev) => {
+      stop(ev);
+      setRailOpen(!state.railOpen);
+    });
 
     likeBtn.addEventListener('click', (ev) => {
       stop(ev);

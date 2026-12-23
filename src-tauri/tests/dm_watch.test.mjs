@@ -62,3 +62,9 @@ test('TikTok reports every row with a friend\'s video, because it has no dependa
   const { ids } = await watch([['ada', 'shared a video', '12:40'], ['can', 'selam', '3s'], ['ela', 'You: video']], 'www.tiktok.com');
   assert.equal(ids.length, 1);
 });
+
+test('the count of unread messages is not taken for the name', async () => {
+  const read = await watch([['ada', 'shared a video', '12:40']], 'www.tiktok.com');
+  const unread = await watch([['1', 'ada', 'shared a video', '12:40']], 'www.tiktok.com');
+  assert.deepEqual(unread.ids, read.ids);
+});

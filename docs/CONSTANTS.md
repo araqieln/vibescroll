@@ -34,7 +34,7 @@
 | `SWIPE_MS` / `SWIPE_MS_HURRY` | `190` / `110` ms | Slide animation, normal and with swipes waiting |
 | `opacity` / `click_through` | `100` % / `false` | See-through player (`30..=100`); clicks reach the window behind |
 | `IDLE_ALPHA` | `165` of 255 | Bubble without the mouse on it |
-| `TRIM_EVERY` | `4` videos | Memory cleanup on every site, 4 s after the last swipe; after 12 videos in a row 0.9 s are enough |
+| `TRIM_EVERY` | `4` videos | Memory cleanup on every site, 4 s after the last swipe; after 12 videos in a row 0.9 s are enough. On X: after six screens, 3 s without scrolling |
 | `PARK_EVICT_AFTER` | `20` s | How long the tab left last stays loaded; only one tab does |
 | `SECONDS_PER_PHOTO` | `3.5` | Photo posts move on by themselves; a post lasts at least 7 s |
 | `MAX_REPLY_CHARS` | `500` | Written reply in Friends (`friends_sync.rs` and the box in `13_friends.js`) |

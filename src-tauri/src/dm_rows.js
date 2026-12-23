@@ -50,7 +50,11 @@
     // TikTok ends a row with its time, which changes on its own ("Yesterday", "22.12.2026")
     if (location.hostname.endsWith('tiktok.com') && leaves.length > 2) leaves = leaves.slice(0, -1);
     const marked = leaves.some((l) => UNREAD.test(l.text));
-    const [title, ...rest] = leaves.filter((l) => !UNREAD.test(l.text) && !TIME.test(l.text));
+    const name = row.querySelector?.('[data-e2e="dm-new-conversation-nickname"]')?.textContent.trim();
+    // A bare number is the count of unread messages; it can stand before the name
+    const parts = leaves.filter((l) => !UNREAD.test(l.text) && !TIME.test(l.text) && (l.text === name || !/^\d{1,3}\+?$/.test(l.text)));
+    const title = parts.find((l) => l.text === name) || parts[0];
+    const rest = parts.filter((l) => l !== title);
     const preview = rest.map((l) => l.text).join(' ');
     return {
       title: title?.text || '',

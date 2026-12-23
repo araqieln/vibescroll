@@ -406,12 +406,18 @@
     }
 
     if (isReader()) {
-      for (const el of state.hudEls.dock.children) el.style.display = el === state.hudEls.refreshBtn ? '' : 'none';
+      const { refreshBtn, railBtn } = state.hudEls;
+      for (const el of state.hudEls.dock.children) el.style.display = el === refreshBtn || (el === railBtn && findRail()) ? '' : 'none';
       state.hudEls.progWrap.style.display = 'none';
       state.hudEls.autoBtn.style.display = 'none';
-      // Above X's own bar at the bottom, away from its button for new posts
       const host = state.hudEls.dock.getRootNode().host;
-      Object.assign(host.style, { bottom: '66px', left: '12px', transform: 'none' });
+      Object.assign(host.style, { left: state.railOpen ? '80px' : '12px', transform: 'none', transition: 'left 0.22s cubic-bezier(0.22, 1, 0.36, 1)' });
+      Object.assign(state.hudEls.dock.style, { opacity: '1', background: 'rgb(14, 14, 17)' });
+      railBtn.title = tHud('siteMenu');
+      railBtn.setAttribute('aria-label', tHud('siteMenu'));
+      railBtn.setAttribute('aria-expanded', String(state.railOpen));
+    } else {
+      state.hudEls.railBtn.style.display = 'none';
     }
 
     state.hudEls.muteBtn.dataset.muted = isMuted ? '1' : '0';

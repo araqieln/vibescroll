@@ -1,6 +1,58 @@
   const STAGE_CSS = `
+    /* X: only the feed. Its menu waits off-screen on the left, the box for new posts and the feed tabs are gone. */
     html.vs-reader {
       scrollbar-width: none !important;
+    }
+    html.vs-reader header[role="banner"] {
+      position: fixed !important;
+      top: 46px !important;
+      left: 0 !important;
+      width: 68px !important;
+      height: calc(100vh - 46px) !important;
+      border-right: 1px solid rgba(128, 128, 128, 0.35);
+      z-index: 2147483600 !important;
+      background: var(--vs-x-bg, #000) !important;
+      box-shadow: 12px 0 32px rgba(0, 0, 0, 0.5);
+      translate: -110% 0;
+      visibility: hidden;
+      transition: translate 0.22s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.22s;
+    }
+    html.vs-reader.vs-rail-open header[role="banner"] {
+      translate: 0 0;
+      visibility: visible;
+    }
+    html.vs-reader [data-testid="primaryColumn"] {
+      border-left: 0 !important;
+      border-right: 0 !important;
+      width: 100% !important;
+      max-width: none !important;
+    }
+    html.vs-reader [data-testid="SideNav_NewTweet_Button"],
+    html.vs-reader [data-testid="FloatingActionButtons_Tweet_Button"],
+    html.vs-reader.vs-x-home [data-testid="primaryColumn"] > div > div:has([role="tablist"]):not(:has(section)) {
+      display: none !important;
+    }
+    /* A strip of its own for the tabs; X's page headers stick right below it */
+    html.vs-reader [data-testid="primaryColumn"] {
+      padding-top: 46px;
+    }
+    html.vs-reader:not(.vs-x-home) [data-testid="primaryColumn"] > div > div:first-child {
+      top: 46px !important;
+    }
+    html.vs-reader body::before {
+      content: "";
+      position: fixed;
+      inset: 0 0 auto;
+      height: 46px;
+      z-index: 2147483500;
+      pointer-events: none;
+      background: var(--vs-x-bg, #000);
+    }
+    html.vs-covered body::before {
+      display: none;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      html.vs-reader header[role="banner"] { transition: none; }
     }
     /* Sign-in and consent pages expect a white window behind them and get the corner to themselves */
     html.vs-gate {
