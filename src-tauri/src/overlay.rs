@@ -1,5 +1,6 @@
 use crate::config::{webview_profile_dir, AppConfig, Corner, Platform};
 use crate::friends::{DmVideoItem, FriendsStore};
+use crate::friends_sync::{collect_async, Collect};
 use crate::state::{PaneId, SharedState};
 use std::collections::HashMap;
 use std::fs;
@@ -13,13 +14,8 @@ use tauri::{
 
 pub const OVERLAY_LABEL: &str = "overlay";
 pub const LOGIN_LABEL: &str = "login";
-const SYNC_IG_LABEL: &str = "sync-ig";
-const SYNC_TT_LABEL: &str = "sync-tt";
 const FRIENDS_SLOT_LABELS: [&str; 2] = ["pane-friends-a", "pane-friends-b"];
-const WATCH_IG_LABEL: &str = "watch-ig";
 const INJECT_JS: &str = include_str!("inject.js");
-const DM_WATCH_JS: &str = include_str!("dm_watch.js");
-const IG_INBOX_ROWS_JS: &str = include_str!("ig_inbox_rows.js");
 const APP_ICON_PNG: &[u8] = include_bytes!("../icons/128x128.png");
 
 /// Shared WebView2 browser arguments across ALL webviews (overlay panes + settings + login + sync).
@@ -113,7 +109,7 @@ const PANE_GAP: f64 = 2.0;
 
 static OVERLAY_OP_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
 
-fn op_lock() -> &'static Mutex<()> {
+pub(crate) fn op_lock() -> &'static Mutex<()> {
     OVERLAY_OP_LOCK.get_or_init(|| Mutex::new(()))
 }
 
@@ -396,18 +392,9 @@ fn collect_garbage(wv: &Webview) {
 }
 
 fn friends_meta_json(app: &AppHandle) -> String {
-    let store = app.state::<FriendsStore>();
-    let snap = store.snapshot();
-    match snap.current {
-        Some(item) => serde_json::json!({
-            "sender": item.sender,
-            "avatar": item.sender_avatar,
-            "platform": item.platform.id(),
-            "index": snap.current_index + 1,
-            "total": snap.total,
-            "unread": snap.unread,
-        })
-        .to_string(),
+    let snap = app.state::<FriendsStore>().snapshot();
+    match &snap.current {
+        Some(item) => friends_meta_for_item_json(item, snap.current_index, snap.total, snap.unread),
         None => "null".to_string(),
     }
 }
@@ -463,6 +450,8 @@ fn ensure_host_window(
 
 fn friends_meta_for_item_json(item: &DmVideoItem, index: usize, total: usize, unread: usize) -> String {
     serde_json::json!({
+        "id": item.id,
+        "watched": item.watched,
         "sender": item.sender,
         "avatar": item.sender_avatar,
         "platform": item.platform.id(),
@@ -502,7 +491,7 @@ fn spawn_friends_slot(
     let boot = format!(
         "window.__VIBESCROLL_INIT__ = {{ panePlatform: \"friends\", friendsMode: true, friendsMeta: {}, friendsUnread: {}, visiblePlatforms: {}, activePanes: {}, isAudioOwner: true, aiMode: {}, updateReady: {}, saverMode: {}, multiStream: {}, friendsEnabled: {}, autoScroll: {}, unmuteOnShow: {}, alwaysOpen: {}, volume: {}, playbackRate: {}, accentHex: {:?}, language: {:?}, logoDataUri: {:?}, startHidden: {} }};\n{}",
         meta,
-        snap.unread,
+        friends_store.badge_count(),
         switcher_json(cfg),
         active_panes_json(active_panes),
         cfg.is_ai_mode(),
@@ -799,7 +788,7 @@ fn ensure_pane_webview(
     Ok(wv)
 }
 
-fn handle_internal_command(app: &AppHandle, source_pane: PaneId, nav_url: &Url) {
+pub(crate) fn handle_internal_command(app: &AppHandle, source_pane: PaneId, nav_url: &Url) {
     let path = nav_url.path().to_string();
     let query = nav_url.query().unwrap_or("").to_string();
     let handle = app.clone();
@@ -811,6 +800,11 @@ fn handle_internal_command(app: &AppHandle, source_pane: PaneId, nav_url: &Url) 
                 .split('&')
                 .find_map(|p| p.strip_prefix(&format!("{key}=")))
                 .map(percent_decode)
+        };
+        let dm_platform = || {
+            q_param("p")
+                .and_then(|s| Platform::from_id(&s))
+                .filter(|p| matches!(p, Platform::Instagram | Platform::Tiktok))
         };
 
         match path.as_str() {
@@ -886,83 +880,54 @@ fn handle_internal_command(app: &AppHandle, source_pane: PaneId, nav_url: &Url) 
                     shared.remove_pane(&handle, target);
                 }
             }
-            "/dm-ingest" => {
-                let platform = q_param("p")
-                    .and_then(|s| Platform::from_id(&s))
-                    .unwrap_or(Platform::Instagram);
-                if matches!(platform, Platform::Instagram | Platform::Tiktok) {
-                    let id = q_param("id").unwrap_or_default();
-                    let sender = q_param("sender").unwrap_or_else(|| "friend".to_string());
-                    let avatar = q_param("avatar")
-                        .filter(|a| a.starts_with("https://"))
-                        .unwrap_or_default();
-                    let url = q_param("url").unwrap_or_default();
-                    let ts = q_param("ts")
-                        .and_then(|v| v.parse::<u64>().ok())
-                        .unwrap_or(0);
-                    // Only accept real instagram.com or tiktok.com URLs
-                    let url_ok = url.starts_with("https://www.instagram.com/")
-                        || url.starts_with("https://www.tiktok.com/");
-                    if url_ok && !id.is_empty() {
-                        let store = handle.state::<FriendsStore>();
-                        let was_all_done = store.current_item().is_none();
-                        let changed = store.upsert_item(DmVideoItem {
-                            id: format!("{}:{}", platform.id(), id),
-                            platform,
-                            sender,
-                            sender_avatar: avatar,
-                            url,
-                            timestamp: ts,
-                        });
-                        if changed {
-                            broadcast_flags_to_all(&handle);
-                            if was_all_done && shared.get_active_panes().contains(&PaneId::Friends) {
-                                reload_friends_pane_async(&handle);
-                            }
-                        }
-                    }
+            "/dm-batch" => {
+                if let (Some(p), Some(data)) = (dm_platform(), q_param("data")) {
+                    crate::friends_sync::on_batch(&handle, p, &data);
                 }
             }
-            "/dm-diag" => {
-                if let Some(note) = q_param("note") {
-                    let store = handle.state::<FriendsStore>();
-                    store.set_syncing(false, note);
-                }
+            "/dm-collected" => {
+                let ok = q_param("ok").as_deref() == Some("1");
+                handle.state::<FriendsStore>().set_collect_result(ok, q_param("note").unwrap_or_default());
             }
             "/dm-watch-done" => {
-                let ok = q_param("ok").as_deref() == Some("1");
-                let note = q_param("note").unwrap_or_default();
-                let store = handle.state::<FriendsStore>();
-                let ids = q_param("ids").unwrap_or_default();
-                let changed = ok
-                    && store.set_waiting(ids.split('.').filter(|s| !s.is_empty()).map(String::from));
-                store.set_watch_result(ok, note);
-                if changed {
-                    broadcast_flags_to_all(&handle);
+                if let Some(p) = dm_platform() {
+                    let ok = q_param("ok").as_deref() == Some("1");
+                    let ids = q_param("ids").unwrap_or_default();
+                    crate::friends_sync::on_watch_report(&handle, p, ok, q_param("note").unwrap_or_default(), &ids);
                 }
             }
             "/friends-next" => {
                 let store = handle.state::<FriendsStore>();
-                let _ = store.step_next();
+                store.step_next();
                 reload_friends_pane_async(&handle);
             }
             "/friends-prev" => {
                 let store = handle.state::<FriendsStore>();
-                let _ = store.step_prev();
+                store.step_prev();
                 reload_friends_pane_async(&handle);
             }
             "/friends-mark-watched" => {
                 let store = handle.state::<FriendsStore>();
-                let _ = store.mark_current_watched(&handle);
+                if let Some(it) = store.current_item() {
+                    store.mark_watched(&it.id);
+                }
+                store.step_next();
                 broadcast_flags_to_all(&handle);
                 reload_friends_pane_async(&handle);
             }
+            // The video on screen has played long enough
+            "/friends-seen" => {
+                let id = q_param("id").unwrap_or_default();
+                if handle.state::<FriendsStore>().mark_watched(&id) {
+                    broadcast_flags_to_all(&handle);
+                }
+            }
             "/friends-refresh" => {
-                trigger_friends_sync_async(&handle);
+                collect_async(&handle, Collect::Latest);
             }
             "/friends-replay" => {
                 let store = handle.state::<FriendsStore>();
-                let _ = store.start_replay_all();
+                store.start_replay_all();
                 reload_friends_pane_async(&handle);
             }
             "/claim-audio" => {
@@ -1038,7 +1003,7 @@ pub fn broadcast_audio_owner_async(_app: &AppHandle, _owner: Platform) {}
 /// Safely closes a child webview and waits until Tauri removes it from the registry
 /// so a subsequent `ensure_pane_webview` never grabs a dying webview handle.
 /// IMPORTANT: Never call on the main thread (always run inside a worker thread under `op_lock`).
-fn close_and_wait(app: &AppHandle, label: &str) {
+pub(crate) fn close_and_wait(app: &AppHandle, label: &str) {
     if let Some(wv) = app.get_webview(label) {
         let _ = wv.eval("window.__VIBESCROLL__?.pauseAndMute();");
         let _ = wv.close();
@@ -1051,23 +1016,17 @@ fn close_and_wait(app: &AppHandle, label: &str) {
     }
 }
 
-/// The user opened Friends: start at the first new video and collect the ones the watch noticed.
+/// The user opened Friends: start at the newest unwatched video and collect the ones the watch noticed.
 fn prepare_friends_feed(app: &AppHandle) {
-    let store = app.state::<FriendsStore>();
-    if store.unread_count() > 0 {
-        store.reset_to_unseen();
-    }
-    let snap = store.snapshot();
-    if snap.waiting > 0 || snap.ig_count + snap.tt_count == 0 {
-        trigger_friends_sync_async(app);
-    }
+    app.state::<FriendsStore>().start_visit();
+    collect_async(app, Collect::Noticed);
 }
 
 /// Refresh button: recreates the pane so the site serves a brand-new feed behind the loading screen.
 /// A fresh page also drops everything the old one had accumulated in memory.
 fn reload_pane(app: &AppHandle, pane: PaneId) {
     if pane == PaneId::Friends {
-        trigger_friends_sync_async(app);
+        collect_async(app, Collect::Latest);
         return;
     }
     {
@@ -1208,661 +1167,6 @@ fn reconcile_panes_locked(
     }
 
     Ok(())
-}
-
-/// Short-lived background DM collector for Instagram (/direct/inbox/) and TikTok (/messages).
-/// Runs silently inside the shared WebView2 profile and closes itself immediately after collecting so RAM stays clean.
-pub fn trigger_friends_sync_async(app: &AppHandle) {
-    let handle = app.clone();
-    thread::spawn(move || {
-        let store = handle.state::<FriendsStore>();
-        let shared = handle.state::<SharedState>();
-        let cfg = shared.get_config();
-        if !cfg.friends_on() {
-            return;
-        }
-        let ig_connected = cfg
-            .platforms
-            .iter()
-            .any(|p| p.id == Platform::Instagram && p.connected);
-        let tt_connected = cfg
-            .platforms
-            .iter()
-            .any(|p| p.id == Platform::Tiktok && p.connected);
-
-        if !ig_connected && !tt_connected {
-            store.set_syncing(false, "no-ig-or-tt-connected");
-            return;
-        }
-        store.set_syncing(true, "syncing");
-        store.acknowledge_waiting();
-
-        // 1. Instagram DM sync: short-lived offscreen /direct/inbox/ walker (works with modern E2EE/LightSpeed web DM + group chats)
-        if ig_connected {
-            if let Some(host) = handle.get_window(OVERLAY_LABEL) {
-                let _guard = op_lock().lock().unwrap_or_else(|e| e.into_inner());
-                if handle.get_webview(SYNC_IG_LABEL).is_none() {
-                    let profile_dir = webview_profile_dir(&handle);
-                    if let Ok(url) = Url::parse("https://www.instagram.com/direct/inbox/") {
-                        let ig_boot = r#"
-(() => {
-  if (window.top !== window.self) return;
-  let started = false;
-  const sentQuality = new Map();
-  let activeThreadName = '';
-  let activeThreadAvatar = '';
-  const MAX_COLLECT = 50;
-  const queue = [];
-  let pumping = false;
-  const pump = () => {
-    if (pumping || !queue.length) return;
-    pumping = true;
-    const x = queue.shift();
-    window.location.href = 'https://vibescroll.internal/dm-ingest?p=instagram&id=' + encodeURIComponent(x.id) + '&sender=' + encodeURIComponent(x.sender) + '&avatar=' + encodeURIComponent(x.avatar || '') + '&url=' + encodeURIComponent(x.url) + '&ts=' + encodeURIComponent(String(x.ts));
-    setTimeout(() => { pumping = false; pump(); }, 25);
-  };
-  const emitItem = (code, sender, avatar, ts, kind, quality) => {
-    if (!code) return;
-    const q = Number(quality) || 0;
-    const prevQ = sentQuality.has(code) ? sentQuality.get(code) : -1;
-    if (prevQ >= q) return;
-    if (!sentQuality.has(code) && sentQuality.size >= MAX_COLLECT) return;
-    sentQuality.set(code, q);
-    const seg = kind === 'p' ? 'p' : 'reel';
-    queue.push({
-      id: code,
-      sender: String(sender || activeThreadName || 'friend').replace(/^@/, '').slice(0, 32),
-      avatar: (avatar && String(avatar).startsWith('https://')) ? String(avatar) : (activeThreadAvatar || ''),
-      url: 'https://www.instagram.com/' + seg + '/' + code + '/',
-      ts: Number(ts) || Date.now()
-    });
-    pump();
-  };
-  const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
-  const mediaIdToShortcode = (idStr) => {
-    try {
-      const clean = String(idStr).split('_')[0];
-      if (!/^\d{15,22}$/.test(clean)) return '';
-      let n = BigInt(clean);
-      let out = '';
-      while (n > 0n) {
-        out = ALPHABET[Number(n % 64n)] + out;
-        n = n / 64n;
-      }
-      return out.length >= 8 && out.length <= 15 ? out : '';
-    } catch (_) { return ''; }
-  };
-  const clickReal = (el) => {
-    if (!el) return;
-    const r = el.getBoundingClientRect();
-    const cx = Math.round(r.left + r.width / 2);
-    const cy = Math.round(r.top + r.height / 2);
-    const opts = { bubbles: true, cancelable: true, clientX: cx, clientY: cy, view: window };
-    try { el.dispatchEvent(new PointerEvent('pointerdown', opts)); } catch (_) {}
-    try { el.dispatchEvent(new MouseEvent('mousedown', opts)); } catch (_) {}
-    try { el.dispatchEvent(new PointerEvent('pointerup', opts)); } catch (_) {}
-    try { el.dispatchEvent(new MouseEvent('mouseup', opts)); } catch (_) {}
-    try { el.click(); } catch (_) {}
-  };
-  const dismissNotifPrompt = () => {
-    const btns = document.querySelectorAll('button, [role="button"]');
-    for (const b of btns) {
-      const t = (b.textContent || '').trim().toLowerCase();
-      if (t === 'not now' || t === 'şimdi değil' || t === 'jetzt nicht' || t === '後で') {
-        clickReal(b);
-      }
-    }
-  };
-  const findMessageScroller = () => {
-    let scroller = null;
-    let bestArea = 0;
-    for (const div of document.querySelectorAll('div')) {
-      const r = div.getBoundingClientRect();
-      if (r.left < 260 || r.width < 260 || r.height < 200) continue;
-      if (div.scrollHeight > div.clientHeight + 30) {
-        const cs = getComputedStyle(div);
-        if (cs.overflowY === 'auto' || cs.overflowY === 'scroll') {
-          const area = r.width * r.height;
-          if (area > bestArea) { bestArea = area; scroller = div; }
-        }
-      }
-    }
-    return scroller;
-  };
-  const getPaneBounds = (scroller) => {
-    if (scroller) {
-      const sr = scroller.getBoundingClientRect();
-      return { left: sr.left, right: sr.right, width: sr.width, mid: sr.left + sr.width * 0.50 };
-    }
-    const left = Math.min(340, window.innerWidth * 0.34);
-    const right = window.innerWidth;
-    return { left, right, width: right - left, mid: left + (right - left) * 0.50 };
-  };
-  // Strictly exclude user's own right-aligned outgoing bubbles
-  const isIncomingBubble = (el, pane) => {
-    const r = el.getBoundingClientRect();
-    if (r.width < 40 || r.height < 40) return false;
-    if (r.left < pane.left - 8) return false;
-    const cx = r.left + r.width / 2;
-    if (cx > pane.mid) return false;
-    if (r.right > pane.right - 56 && r.left > pane.left + pane.width * 0.34) return false;
-    const row = el.closest('[role="row"], [role="listitem"]');
-    if (row) {
-      const txt = (row.textContent || '').toLowerCase();
-      if (txt.includes('sen gönderdin') || txt.includes('you sent')) return false;
-    }
-    return true;
-  };
-  const findBubbleSender = (el, fallbackName, fallbackAvatar) => {
-    let sender = fallbackName || 'friend';
-    let avatar = fallbackAvatar || '';
-    let exact = false;
-    const r = el.getBoundingClientRect();
-    const rowBox = el.closest('[role="row"], [role="listitem"], [role="gridcell"]')?.parentElement || el.parentElement?.parentElement?.parentElement;
-    if (rowBox) {
-      for (const a of rowBox.querySelectorAll('a[href^="/"]')) {
-        const ar = a.getBoundingClientRect();
-        if (ar.left > r.left + 20) continue;
-        const h = (a.getAttribute('href') || '').replace(/^\/|\/$/g, '');
-        if (h && !h.includes('/') && !['direct','reels','reel','p','explore','accounts','stories'].includes(h)) {
-          sender = h;
-          exact = true;
-          const aim = a.querySelector('img');
-          if (aim?.src && aim.src.startsWith('https://')) avatar = aim.src;
-          break;
-        }
-      }
-      const imgs = rowBox.querySelectorAll('img');
-      for (const im of imgs) {
-        const ir = im.getBoundingClientRect();
-        if (ir.width >= 20 && ir.width <= 44 && ir.height >= 20 && ir.height <= 44 && ir.left <= r.left + 12) {
-          if (im.src && im.src.startsWith('https://')) avatar = im.src;
-          if (!exact) {
-            const alt = (im.getAttribute('alt') || '').trim();
-            const m = alt.match(/^([^\s']+)(?:'s profile| profil| kullanıcı)/i);
-            if (m && m[1]) { sender = m[1]; exact = true; }
-          }
-          break;
-        }
-      }
-      if (!exact) {
-        const spans = rowBox.querySelectorAll('span, h4, h5');
-        for (const sp of spans) {
-          const sr = sp.getBoundingClientRect();
-          if (sr.bottom <= r.top + 8 && sr.top >= r.top - 44 && sr.height < 26 && sr.width < 220) {
-            const txt = (sp.textContent || '').trim();
-            if (txt && txt.length >= 2 && txt.length <= 32 && !/\d{1,2}:\d{2}/.test(txt) && !/gönderdi|sent|reel|video|yanıt/i.test(txt)) {
-              sender = txt;
-              exact = true;
-              break;
-            }
-          }
-        }
-      }
-    }
-    return { sender, avatar, quality: exact ? 2 : 1 };
-  };
-  const extractFromReactTree = (el, outMap) => {
-    const visited = new WeakSet();
-    const visit = (obj, depth) => {
-      if (!obj || depth > 9) return;
-      if (typeof obj === 'string') {
-        const m = obj.match(/instagram\.com\/(reel|reels|p)\/([A-Za-z0-9_-]{6,16})/);
-        if (m) outMap.set(m[2], m[1] === 'p' ? 'p' : 'reel');
-        else if (/^\/(reel|reels|p)\/([A-Za-z0-9_-]{6,16})/.test(obj)) {
-          const m2 = obj.match(/^\/(reel|reels|p)\/([A-Za-z0-9_-]{6,16})/);
-          if (m2) outMap.set(m2[2], m2[1] === 'p' ? 'p' : 'reel');
-        }
-        return;
-      }
-      if (typeof obj !== 'object') return;
-      if (visited.has(obj)) return;
-      visited.add(obj);
-      if (Array.isArray(obj)) {
-        for (let i = 0; i < Math.min(obj.length, 16); i++) visit(obj[i], depth + 1);
-        return;
-      }
-      if (typeof obj.shortcode === 'string' && /^[A-Za-z0-9_-]{8,16}$/.test(obj.shortcode)) {
-        outMap.set(obj.shortcode, 'reel');
-      }
-      if (typeof obj.code === 'string' && /^[A-Za-z0-9_-]{8,16}$/.test(obj.code)) {
-        outMap.set(obj.code, 'reel');
-      }
-      for (const urlKey of ['actionUrl', 'targetUrl', 'ctaUrl', 'xmaUrl', 'href', 'url', 'linkUrl', 'defaultCtaUrl']) {
-        if (typeof obj[urlKey] === 'string') visit(obj[urlKey], depth + 1);
-      }
-      for (const idKey of ['mediaId', 'media_id', 'igMediaId', 'attachmentFbid', 'targetId']) {
-        const v = obj[idKey];
-        if ((typeof v === 'string' || typeof v === 'number') && /^\d{15,22}/.test(String(v))) {
-          const sc = mediaIdToShortcode(v);
-          if (sc) outMap.set(sc, 'reel');
-        }
-      }
-      let keys;
-      try { keys = Object.keys(obj); } catch (_) { return; }
-      for (let i = 0; i < Math.min(keys.length, 32); i++) {
-        const k = keys[i];
-        if (k === 'stateNode' || k === 'return' || k === 'alternate' || k === '_owner' || k === 'sibling') continue;
-        try { visit(obj[k], depth + 1); } catch (_) {}
-      }
-    };
-    for (const key of Object.keys(el)) {
-      if (key.startsWith('__reactProps$') || key.startsWith('__reactFiber$')) {
-        visit(el[key], 0);
-      }
-    }
-  };
-  const scanActiveThread = (fallbackSender, fallbackAvatar, orderIdx, scrollStep, pane) => {
-    let sender = fallbackSender || 'friend';
-    let avatar = fallbackAvatar || '';
-    const headerLink = document.querySelector('[role="main"] a[href^="/"], main a[href^="/"]');
-    if (headerLink) {
-      const h = (headerLink.getAttribute('href') || '').replace(/^\/|\/$/g, '');
-      if (h && !h.includes('/') && !['direct','reels','explore','accounts'].includes(h)) {
-        sender = h;
-      }
-      const himg = headerLink.querySelector('img') || headerLink.closest('div')?.querySelector('img');
-      if (himg?.src && himg.src.startsWith('https://')) avatar = himg.src;
-    }
-    activeThreadName = sender;
-    if (avatar) activeThreadAvatar = avatar;
-    let found = 0;
-    let rank = 0;
-    const baseTs = Date.now() - orderIdx * 30000 - scrollStep * 4000;
-    // 1. Direct <a href="/reel/..."> or /p/ links on LEFT-aligned incoming bubbles only
-    const links = document.querySelectorAll('a[href*="/reel/"], a[href*="/reels/"], a[href*="/p/"]');
-    for (const a of links) {
-      const href = a.getAttribute('href') || a.href || '';
-      const m = href.match(/\/(reel|reels|p)\/([A-Za-z0-9_-]{5,})/);
-      if (!m) continue;
-      if (!isIncomingBubble(a, pane)) continue;
-      const info = findBubbleSender(a, sender, avatar);
-      emitItem(m[2], info.sender, info.avatar, baseTs - rank * 50, m[1] === 'p' ? 'p' : 'reel', info.quality);
-      rank++;
-      found++;
-    }
-    // 2. React fiber/props scan on LEFT-aligned incoming media cards only
-    const nodes = document.querySelectorAll('[role="row"], [role="gridcell"], [role="button"], article, a, div');
-    let scanned = 0;
-    for (const el of nodes) {
-      if (scanned > 280 || sentQuality.size >= MAX_COLLECT) break;
-      const r = el.getBoundingClientRect();
-      if (r.width < 90 || r.height < 90 || r.width > 400 || r.height > 540) continue;
-      if (!isIncomingBubble(el, pane)) continue;
-      if (!el.querySelector('img, video, svg')) continue;
-      scanned++;
-      const foundMap = new Map();
-      extractFromReactTree(el, foundMap);
-      if (foundMap.size > 0) {
-        const info = findBubbleSender(el, sender, avatar);
-        for (const [code, kind] of foundMap.entries()) {
-          emitItem(code, info.sender, info.avatar, baseTs - rank * 50, kind, info.quality);
-          rank++;
-          found++;
-        }
-      }
-    }
-    return found;
-  };
-  const extractRowTitle = (row) => {
-    for (const sp of row.querySelectorAll('span[dir="auto"], span')) {
-      if (sp.children.length > 0) continue;
-      const t = (sp.textContent || '').trim();
-      if (t && t.length >= 2 && t.length <= 32 && !/^(aktif|active|şimdi|now|\d+[dsghm])$/i.test(t)) {
-        return t;
-      }
-    }
-    return ((row.textContent || '').trim().split('\n')[0] || 'friend').slice(0, 28).trim() || 'friend';
-  };
-  const walkInbox = async () => {
-    if (started) return;
-    started = true;
-    let rows = [];
-    for (let w = 0; w < 10; w++) {
-      await new Promise(r => setTimeout(r, 600));
-      dismissNotifPrompt();
-      rows = window.__vsInboxRows();
-      if (rows.length > 0) break;
-    }
-    const pick = rows.slice(0, 6);
-    let totalFound = 0;
-    let openedThreads = 0;
-    for (let i = 0; i < pick.length && sentQuality.size < MAX_COLLECT; i++) {
-      try {
-        const row = pick[i];
-        const guessSender = extractRowTitle(row);
-        const rowAvatar = row.querySelector('img')?.src || '';
-        activeThreadName = guessSender;
-        activeThreadAvatar = rowAvatar;
-        const clickTarget = row.querySelector('[role="button"], a') || row;
-        clickReal(clickTarget);
-        if (clickTarget !== row) clickReal(row);
-        await new Promise(r => setTimeout(r, 1000));
-        if (location.pathname.includes('/direct/t/')) openedThreads++;
-        const scroller = findMessageScroller();
-        const pane = getPaneBounds(scroller);
-        totalFound += scanActiveThread(guessSender, rowAvatar, i, 0, pane);
-        // Step upwards through virtualized message list to collect older incoming group/DM shares
-        if (scroller) {
-          for (let step = 1; step <= 7 && sentQuality.size < MAX_COLLECT; step++) {
-            const prevTop = scroller.scrollTop;
-            scroller.scrollTop = Math.max(0, scroller.scrollTop - 1600);
-            await new Promise(r => setTimeout(r, 320));
-            totalFound += scanActiveThread(guessSender, rowAvatar, i, step, pane);
-            if (scroller.scrollTop === prevTop) break;
-          }
-        }
-      } catch (_) {}
-    }
-    window.location.href = 'https://vibescroll.internal/dm-diag?note=' + encodeURIComponent(
-      'ig:rows=' + pick.length + '/open=' + openedThreads + '/in=' + sentQuality.size
-    );
-  };
-  window.addEventListener('load', walkInbox);
-  setTimeout(walkInbox, 1500);
-})();
-"#;
-                        let app_nav = handle.clone();
-                        let mut b = WebviewBuilder::new(SYNC_IG_LABEL, WebviewUrl::External(url))
-                            .data_directory(profile_dir)
-                            .initialization_script(format!("{IG_INBOX_ROWS_JS}\n{ig_boot}"))
-                            .on_navigation(move |nav_url| {
-                                if nav_url.host_str() == Some("vibescroll.internal") {
-                                    handle_internal_command(&app_nav, PaneId::Instagram, &nav_url);
-                                    return false;
-                                }
-                                true
-                            });
-                        #[cfg(target_os = "windows")]
-                        {
-                            b = b.additional_browser_args(BROWSER_ARGS);
-                        }
-                        let _ = host.add_child(
-                            b,
-                            PhysicalPosition::new(-4000, -4000),
-                            PhysicalSize::new(1500, 960),
-                        );
-                    }
-                }
-            }
-            // Run Instagram and TikTok walkers sequentially so RAM never spikes with two sync webviews at once
-            thread::sleep(Duration::from_secs(16));
-            {
-                let _guard = op_lock().lock().unwrap_or_else(|e| e.into_inner());
-                close_and_wait(&handle, SYNC_IG_LABEL);
-            }
-        }
-
-        // 2. TikTok DM sync: short-lived offscreen /messages collector (incoming bubbles only)
-        if tt_connected {
-            if let Some(host) = handle.get_window(OVERLAY_LABEL) {
-                let _guard = op_lock().lock().unwrap_or_else(|e| e.into_inner());
-                if handle.get_webview(SYNC_TT_LABEL).is_none() {
-                    let profile_dir = webview_profile_dir(&handle);
-                    if let Ok(url) = Url::parse("https://www.tiktok.com/messages") {
-                        let tt_boot = r#"
-(() => {
-  if (window.top !== window.self) return;
-  let started = false;
-  const sent = new Set();
-  const queue = [];
-  let pumping = false;
-  const pump = () => {
-    if (pumping || !queue.length) return;
-    pumping = true;
-    const x = queue.shift();
-    window.location.href = 'https://vibescroll.internal/dm-ingest?p=tiktok&id=' + encodeURIComponent(x.id) + '&sender=' + encodeURIComponent(x.sender) + '&avatar=' + encodeURIComponent(x.avatar || '') + '&url=' + encodeURIComponent(x.url) + '&ts=' + encodeURIComponent(String(x.ts));
-    setTimeout(() => { pumping = false; pump(); }, 30);
-  };
-  const emitItem = (id, sender, avatar, url, ts) => {
-    if (!id || !url || sent.has(id) || sent.size >= 50) return;
-    sent.add(id);
-    queue.push({
-      id: String(id),
-      sender: String(sender || 'friend').replace(/^@/, '').slice(0, 32),
-      avatar: (avatar && String(avatar).startsWith('https://')) ? String(avatar) : '',
-      url,
-      ts: Number(ts) || Date.now()
-    });
-    pump();
-  };
-  const readActiveHeader = (fallbackSender, fallbackAvatar) => {
-    let sender = fallbackSender || 'friend';
-    let avatar = fallbackAvatar || '';
-    const nick = document.querySelector('[data-e2e="chat-nickname"], [data-e2e="chat-uniqueid"], [class*="PChatNickname"], [class*="ChatHeader"] a[href*="/@"]');
-    if (nick) {
-      const txt = (nick.textContent || '').trim();
-      if (txt && txt.length <= 36) sender = txt;
-    }
-    const headerLink = document.querySelector('[class*="ChatHeader"] a[href*="/@"], [class*="DivChatHeader"] a[href*="/@"], header a[href*="/@"]');
-    if (headerLink) {
-      const hm = (headerLink.getAttribute('href') || '').match(/\/@([^/?#]+)/);
-      if (hm && hm[1] && (!sender || sender === 'friend')) sender = hm[1];
-      const himg = headerLink.querySelector('img') || headerLink.parentElement?.querySelector('img');
-      if (himg?.src && himg.src.startsWith('https://')) avatar = himg.src;
-    }
-    if (!avatar) {
-      for (const im of document.querySelectorAll('img')) {
-        const r = im.getBoundingClientRect();
-        if (r.left > 280 && r.top < 140 && r.width >= 28 && r.width <= 64 && im.src?.startsWith('https://')) {
-          avatar = im.src;
-          break;
-        }
-      }
-    }
-    return { sender, avatar };
-  };
-  const findTtScroller = () => {
-    let best = null;
-    let bestArea = 0;
-    for (const d of document.querySelectorAll('div')) {
-      const r = d.getBoundingClientRect();
-      if (r.left < 240 || r.width < 260 || r.height < 200) continue;
-      if (d.scrollHeight > d.clientHeight + 30) {
-        const cs = getComputedStyle(d);
-        if (cs.overflowY === 'auto' || cs.overflowY === 'scroll') {
-          const area = r.width * r.height;
-          if (area > bestArea) { bestArea = area; best = d; }
-        }
-      }
-    }
-    return best;
-  };
-  const scanDom = (fallbackSender, fallbackAvatar, orderIdx, stepIdx, scroller) => {
-    const hdr = readActiveHeader(fallbackSender, fallbackAvatar);
-    const sr = scroller ? scroller.getBoundingClientRect() : { left: 300, right: window.innerWidth, width: window.innerWidth - 300 };
-    const paneMid = sr.left + sr.width * 0.52;
-    const links = document.querySelectorAll('a[href*="/video/"]');
-    let rank = 0;
-    for (const a of links) {
-      const r = a.getBoundingClientRect();
-      if (r.left < sr.left - 10) continue;
-      const cx = r.left + r.width / 2;
-      // Exclude user's own right-aligned outgoing bubbles
-      if (cx > paneMid) continue;
-      const bubbleCls = (a.closest('[class*="ChatItem"], [class*="Message"], [class*="Bubble"]')?.className || '').toString();
-      if (/is-?self|is-?mine|from-?me/i.test(bubbleCls)) continue;
-      const href = a.href || '';
-      const m = href.match(/tiktok\.com\/@?[^/]+\/video\/(\d+)/) || href.match(/\/video\/(\d+)/);
-      if (!m) continue;
-      const vid = m[1];
-      const cleanUrl = href.split('?')[0];
-      emitItem(vid, hdr.sender, hdr.avatar, cleanUrl, Date.now() - orderIdx * 20000 - stepIdx * 3000 - rank * 100);
-      rank++;
-    }
-  };
-  const findChatRows = () => {
-    const direct = Array.from(document.querySelectorAll('[data-e2e="chat-list-item"], [class*="DivItemWrapper"]'));
-    if (direct.length) return direct;
-    const seen = new Set();
-    const out = [];
-    for (const img of document.querySelectorAll('img')) {
-      const ir = img.getBoundingClientRect();
-      if (ir.width < 30 || ir.width > 68 || ir.height < 30 || ir.height > 68 || ir.left > 260 || ir.top < 80) continue;
-      let cur = img.parentElement;
-      let row = null;
-      for (let up = 0; up < 6 && cur && cur !== document.body; up++) {
-        const cr = cur.getBoundingClientRect();
-        if (cr.width >= 150 && cr.width <= 420 && cr.height >= 46 && cr.height <= 110) {
-          row = cur;
-        }
-        cur = cur.parentElement;
-      }
-      if (row && !seen.has(row)) { seen.add(row); out.push(row); }
-    }
-    return out;
-  };
-  const walkChats = async () => {
-    if (started) return;
-    started = true;
-    await new Promise(r => setTimeout(r, 2500));
-    const items = findChatRows().slice(0, 6);
-    if (!items.length) {
-      const sc = findTtScroller();
-      scanDom('friend', '', 0, 0, sc);
-      return;
-    }
-    for (let i = 0; i < items.length; i++) {
-      try {
-        const row = items[i];
-        const nameEl = row.querySelector('[data-e2e="chat-list-item-nickname"], [class*="PInfoNickname"], [class*="Nickname"], p, span');
-        const sender = (nameEl?.textContent || 'friend').trim().slice(0, 32);
-        const avatar = row.querySelector('img')?.src || '';
-        row.click();
-        await new Promise(r => setTimeout(r, 1100));
-        const sc = findTtScroller();
-        scanDom(sender, avatar, i, 0, sc);
-        if (sc) {
-          for (let st = 1; st <= 2; st++) {
-            sc.scrollTop = Math.max(0, sc.scrollTop - 1200);
-            await new Promise(r => setTimeout(r, 400));
-            scanDom(sender, avatar, i, st, sc);
-          }
-        }
-      } catch (_) {}
-    }
-  };
-  window.addEventListener('load', walkChats);
-  setTimeout(walkChats, 2200);
-})();
-"#;
-                        let app_nav = handle.clone();
-                        let mut b = WebviewBuilder::new(SYNC_TT_LABEL, WebviewUrl::External(url))
-                            .data_directory(profile_dir)
-                            .initialization_script(tt_boot)
-                            .on_navigation(move |nav_url| {
-                                if nav_url.host_str() == Some("vibescroll.internal") {
-                                    handle_internal_command(&app_nav, PaneId::Tiktok, &nav_url);
-                                    return false;
-                                }
-                                true
-                            });
-                        #[cfg(target_os = "windows")]
-                        {
-                            b = b.additional_browser_args(BROWSER_ARGS);
-                        }
-                        let _ = host.add_child(
-                            b,
-                            PhysicalPosition::new(-4000, -4000),
-                            PhysicalSize::new(1500, 960),
-                        );
-                    }
-                }
-            }
-            thread::sleep(Duration::from_secs(11));
-            {
-                let _guard = op_lock().lock().unwrap_or_else(|e| e.into_inner());
-                close_and_wait(&handle, SYNC_TT_LABEL);
-            }
-        }
-        if store.snapshot().last_sync_note == "syncing" {
-            store.set_syncing(false, "ok");
-        } else {
-            let note = store.snapshot().last_sync_note;
-            store.set_syncing(false, note);
-        }
-        broadcast_flags_to_all(&handle);
-    });
-}
-
-const FRIENDS_WATCH_EVERY: Duration = Duration::from_secs(300);
-const FRIENDS_WATCH_BACKOFF: Duration = Duration::from_secs(30 * 60);
-
-/// Keeps the red Friends badge current without the user pressing refresh.
-/// Instagram only: TikTok has no way to list messages without opening the conversations.
-pub fn start_friends_watch(app: &AppHandle) {
-    let handle = app.clone();
-    thread::spawn(move || {
-        let mut failures = 0u32;
-        loop {
-            // Three misses in a row usually mean signed out or rate limited: stop knocking for a while
-            thread::sleep(if failures >= 3 {
-                FRIENDS_WATCH_BACKOFF
-            } else {
-                FRIENDS_WATCH_EVERY
-            });
-            let shared = handle.state::<SharedState>();
-            let cfg = shared.get_config();
-            let ig_connected = cfg
-                .platforms
-                .iter()
-                .any(|p| p.id == Platform::Instagram && p.connected);
-            let in_use = shared.is_overlay_visible() || crate::bubble::peek().is_some();
-            let store = handle.state::<FriendsStore>();
-            if !cfg.friends_on() || !ig_connected || !in_use || store.snapshot().syncing {
-                continue;
-            }
-            failures = if check_instagram_inbox(&handle) { 0 } else { failures + 1 };
-        }
-    });
-}
-
-/// Loads the inbox list off-screen for a few seconds. Returns whether it could be read.
-pub fn check_instagram_inbox(app: &AppHandle) -> bool {
-    let store = app.state::<FriendsStore>();
-    store.clear_watch_result();
-    {
-        let _guard = op_lock().lock().unwrap_or_else(|e| e.into_inner());
-        let Some(host) = app.get_window(OVERLAY_LABEL) else {
-            return false;
-        };
-        let Ok(url) = Url::parse("https://www.instagram.com/direct/inbox/") else {
-            return false;
-        };
-        let app_nav = app.clone();
-        #[allow(unused_mut)]
-        let mut b = WebviewBuilder::new(WATCH_IG_LABEL, WebviewUrl::External(url))
-            .data_directory(webview_profile_dir(app))
-            .initialization_script(format!("{IG_INBOX_ROWS_JS}\n{DM_WATCH_JS}"))
-            .on_navigation(move |nav_url| {
-                if nav_url.host_str() == Some("vibescroll.internal") {
-                    handle_internal_command(&app_nav, PaneId::Instagram, nav_url);
-                    return false;
-                }
-                true
-            });
-        #[cfg(target_os = "windows")]
-        {
-            b = b.additional_browser_args(BROWSER_ARGS);
-        }
-        if host
-            .add_child(b, PhysicalPosition::new(-4000, -4000), PhysicalSize::new(1500, 960))
-            .is_err()
-        {
-            return false;
-        }
-    }
-    let mut result = None;
-    for _ in 0..100 {
-        thread::sleep(Duration::from_millis(150));
-        result = store.watch_result();
-        if result.is_some() {
-            break;
-        }
-    }
-    let _guard = op_lock().lock().unwrap_or_else(|e| e.into_inner());
-    close_and_wait(app, WATCH_IG_LABEL);
-    result.is_some_and(|(ok, _)| ok)
 }
 
 pub fn show_overlay_sync(app: &AppHandle, focus: bool) -> Result<(), String> {

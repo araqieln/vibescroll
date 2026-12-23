@@ -31,6 +31,7 @@
       backToVideo: 'Videoya dön',
       friendsTitle: 'Arkadaşlardan gelen DM videoları',
       markWatched: 'İzledim',
+      watched: 'İzlendi',
       minimize: 'Küçült (yüzen simge)',
       settingsUpdate: 'Ayarlar: yeni sürüm hazır',
       refreshFeed: 'Akışı yenile',
@@ -61,7 +62,8 @@
       openComments: 'Open comments',
       backToVideo: 'Back to video',
       friendsTitle: 'Videos sent by friends via DM',
-      markWatched: 'Watched',
+      markWatched: 'Mark watched',
+      watched: 'Watched',
       minimize: 'Shrink to floating icon',
       settingsUpdate: 'Settings: new version ready',
       refreshFeed: 'Refresh feed',
@@ -93,6 +95,7 @@
       backToVideo: 'Zurück zum Video',
       friendsTitle: 'DM-Videos von Freunden',
       markWatched: 'Gesehen',
+      watched: 'Angesehen',
       minimize: 'Zum schwebenden Symbol verkleinern',
       settingsUpdate: 'Einstellungen: neue Version bereit',
       refreshFeed: 'Feed neu laden',
@@ -123,7 +126,8 @@
       openComments: 'コメントを開く',
       backToVideo: '動画に戻る',
       friendsTitle: '友達からDMで届いた動画',
-      markWatched: '視聴済み',
+      markWatched: '視聴済みにする',
+      watched: '視聴済み',
       minimize: 'アイコンに縮小',
       settingsUpdate: '設定：新しいバージョンがあります',
       refreshFeed: 'フィードを更新',
@@ -3051,7 +3055,12 @@
             transition: background 0.14s ease, color 0.14s ease, transform 0.08s ease;
             flex-shrink: 0;
           }
-          .watched-btn:hover {
+          .watched-btn:disabled {
+            background: none;
+            border-color: transparent;
+            cursor: default;
+          }
+          .watched-btn:not(:disabled):hover {
             background: #22c55e;
             border-color: #22c55e;
             color: #052e16;
@@ -3138,6 +3147,12 @@
       pauseAndMute();
       window.location.href = 'https://vibescroll.internal/friends-mark-watched';
     });
+
+    if (state.friendsMeta.watched) {
+      watchedBtn.disabled = true;
+      watchedBtn.title = '';
+      watchedBtn.lastChild.textContent = tHud('watched');
+    }
 
     card.append(avatarWrap, txt, watchedBtn);
   }
@@ -4786,6 +4801,13 @@
           safePlayVideo(v);
         }
       }
+    }
+
+    const meta = state.friendsMode && state.friendsMeta;
+    if (meta && !meta.watched && !v.paused && (cur >= 3 || cur >= dur * 0.5)) {
+      meta.watched = true;
+      ensureFriendsSenderBadge();
+      window.location.href = `https://vibescroll.internal/friends-seen?id=${encodeURIComponent(meta.id)}`;
     }
 
     if (!state.autoScroll || state.userPaused) {

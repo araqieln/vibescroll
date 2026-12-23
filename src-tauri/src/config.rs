@@ -150,6 +150,8 @@ pub struct AppConfig {
     pub saver_mode: bool,
     pub multi_stream: bool,
     pub friends_enabled: bool,
+    /// Keeps the Instagram inbox list open in the background, so new videos show within seconds.
+    pub friends_live: bool,
     pub gamepad_enabled: bool,
     /// `xinput:<mask>` or `joy:<mask>` as produced by `gamepad::Binding`; empty = not assigned.
     pub gamepad_button: String,
@@ -186,6 +188,7 @@ impl Default for AppConfig {
             saver_mode: false,
             multi_stream: true,
             friends_enabled: true,
+            friends_live: true,
             gamepad_enabled: false,
             gamepad_button: String::new(),
             auto_scroll: true,

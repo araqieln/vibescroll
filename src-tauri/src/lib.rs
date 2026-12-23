@@ -2,6 +2,7 @@ mod ai_tools;
 mod bubble;
 mod config;
 mod friends;
+mod friends_sync;
 mod gamepad;
 mod hotkey;
 mod overlay;
@@ -14,7 +15,7 @@ use config::{load_config, AppConfig, AppMode, Platform};
 use friends::{FriendsSnapshot, FriendsStore};
 use overlay::{
     hide_overlay_sync, next_video_async, open_login_window_async, reload_friends_pane_async,
-    sync_panes_async, trigger_friends_sync_async,
+    sync_panes_async,
 };
 use server::spawn_hook_server;
 use state::{PaneId, SharedState, StatusSnapshot};
@@ -337,7 +338,7 @@ async fn get_friends_status(store: State<'_, FriendsStore>) -> Result<FriendsSna
 
 #[tauri::command]
 async fn refresh_friends_feed(app: AppHandle) -> Result<(), String> {
-    trigger_friends_sync_async(&app);
+    friends_sync::collect_async(&app, friends_sync::Collect::Latest);
     Ok(())
 }
 
@@ -346,7 +347,7 @@ async fn friends_replay_all(
     app: AppHandle,
     store: State<'_, FriendsStore>,
 ) -> Result<(), String> {
-    let _ = store.start_replay_all();
+    store.start_replay_all();
     reload_friends_pane_async(&app);
     Ok(())
 }
@@ -491,7 +492,7 @@ pub fn run() {
                 initial_game_mode,
             );
             gamepad::start_gamepad_service(app.handle().clone(), shared.clone());
-            overlay::start_friends_watch(app.handle());
+            friends_sync::start_watch(app.handle());
             updates::start_update_checks(app.handle());
             setup_tray(app.handle())?;
 
@@ -510,11 +511,11 @@ pub fn run() {
             } else {
                 // Standard launch: jump straight into the standalone shorts player
                 shared.manual_show(app.handle(), true);
-                // Kick off a quiet background DM scan after initial playback settles so startup stays instant
+                // Learn once what is already in the chats; later starts have nothing to do here
                 let sync_handle = app.handle().clone();
                 thread::spawn(move || {
                     thread::sleep(std::time::Duration::from_secs(20));
-                    trigger_friends_sync_async(&sync_handle);
+                    friends_sync::collect_async(&sync_handle, friends_sync::Collect::Noticed);
                 });
             }
 

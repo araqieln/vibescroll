@@ -4,10 +4,12 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import vm from 'node:vm';
 
-const source = readFileSync(new URL('../src/dm_watch.js', import.meta.url), 'utf8');
+const read = (name) => readFileSync(new URL(`../src/${name}`, import.meta.url), 'utf8');
+const shared = read('dm_rows.js');
+const source = read('dm_watch.js');
 
 /** Each row is a list of texts; a leading `*` marks bold text. */
-async function watch(rows) {
+async function watch(rows, hostname = 'www.instagram.com') {
   const visited = [];
   let onLoad;
   const elements = rows.map((texts) => ({
@@ -17,14 +19,16 @@ async function watch(rows) {
   const window = {
     location: { set href(url) { visited.push(new URL(url)); } },
     addEventListener: (_name, fn) => { onLoad = fn; },
-    __vsInboxRows: () => elements,
   };
   window.top = window.self = window;
-  vm.runInNewContext(source, {
-    window, URLSearchParams,
+  const context = vm.createContext({
+    window, URLSearchParams, location: { hostname },
     setTimeout: (fn) => fn(),
     getComputedStyle: (el) => ({ fontWeight: String(el.weight) }),
   });
+  vm.runInContext(shared, context);
+  window.__vsRows = () => elements;
+  vm.runInContext(source, context);
   await onLoad();
   assert.equal(visited.length, 1);
   const q = visited[0].searchParams;
@@ -52,4 +56,9 @@ test('the same message keeps its id while its age changes', async () => {
 
 test('an empty page counts as a failed check', async () => {
   assert.equal((await watch([])).ok, '0');
+});
+
+test('TikTok reports every row with a friend\'s video, because it has no dependable unread mark', async () => {
+  const { ids } = await watch([['ada', 'shared a video', '12:40'], ['can', 'selam', '3s'], ['ela', 'You: video']], 'www.tiktok.com');
+  assert.equal(ids.length, 1);
 });

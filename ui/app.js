@@ -63,7 +63,9 @@ const I18N = {
     optMulti: 'Yan yana izleme',
     optMultiSub: 'Üst çubukta bir platformun üzerine gelip + işaretine bas. Her biri 300–450 MB RAM ekler.',
     optFriends: 'Arkadaşlar sekmesi',
-    optFriendsSub: 'Instagram’dan yeni video gelince kırmızı bildirim gösterir',
+    optFriendsSub: 'Arkadaşların mesajla gönderdiği videolar; yenisi gelince kırmızı bildirim',
+    optLive: 'Anında bildirim',
+    optLiveSub: 'Instagram gelen kutusunu arkada açık tutar, RAM kullanır ve seni çevrimiçi gösterebilir. Kapalıyken 5 dakikada bir bakar.',
     optGamepad: 'Kolla kaydır',
     optGamepadSub: 'Kısa basış sonraki, basılı tutma önceki video',
     gamepadHint: 'Oyunda kullanmadığın bir tuş seç; tuş oyuna da gider.',
@@ -207,7 +209,9 @@ const I18N = {
     optMulti: 'Side-by-side viewing',
     optMultiSub: 'Hover a platform in the top bar and press +. Each one adds 300–450 MB of RAM.',
     optFriends: 'Friends tab',
-    optFriendsSub: 'Shows a red badge when a new video arrives on Instagram',
+    optFriendsSub: 'Videos friends sent you by message; a red badge shows new ones',
+    optLive: 'Instant badge',
+    optLiveSub: 'Keeps the Instagram inbox open in the background, uses RAM and may show you as online. When off, it checks every 5 minutes.',
     optGamepad: 'Scroll with a controller',
     optGamepadSub: 'Short press for the next video, hold for the previous one',
     gamepadHint: 'Pick a button your game does not use; the game receives it too.',
@@ -351,7 +355,9 @@ const I18N = {
     optMulti: 'Nebeneinander ansehen',
     optMultiSub: 'In der oberen Leiste über eine Plattform fahren und + drücken. Jede braucht 300–450 MB RAM mehr.',
     optFriends: 'Freunde-Tab',
-    optFriendsSub: 'Zeigt ein rotes Abzeichen, wenn auf Instagram ein neues Video ankommt',
+    optFriendsSub: 'Videos, die Freunde dir geschickt haben; neue zeigt ein rotes Abzeichen',
+    optLive: 'Sofort anzeigen',
+    optLiveSub: 'Hält den Instagram-Posteingang im Hintergrund offen, braucht RAM und kann dich als online anzeigen. Ausgeschaltet wird alle 5 Minuten nachgesehen.',
     optGamepad: 'Mit Controller blättern',
     optGamepadSub: 'Kurz drücken: nächstes Video, halten: vorheriges',
     gamepadHint: 'Wähle eine Taste, die dein Spiel nicht nutzt; das Spiel empfängt sie auch.',
@@ -494,7 +500,9 @@ const I18N = {
     optMulti: '並べて視聴',
     optMultiSub: '上部バーのプラットフォームに重ねて + を押します。1つごとに300〜450MBのRAMが増えます。',
     optFriends: '友達タブ',
-    optFriendsSub: 'Instagramに新しい動画が届くと赤いバッジを表示します',
+    optFriendsSub: '友達がメッセージで送った動画。新着は赤いバッジで表示します',
+    optLive: 'すぐに通知',
+    optLiveSub: 'Instagramの受信箱を裏で開いたままにします。RAMを使い、オンラインと表示されることがあります。オフのときは5分ごとに確認します。',
     optGamepad: 'コントローラーで切り替え',
     optGamepadSub: '短く押すと次、長押しで前の動画',
     gamepadHint: 'ゲームで使わないボタンを選んでください。入力はゲームにも届きます。',
@@ -619,6 +627,7 @@ const els = {
   perfToggles: document.getElementById('perfToggles'),
   multiStream: document.getElementById('multiStream'),
   friendsEnabled: document.getElementById('friendsEnabled'),
+  friendsLive: document.getElementById('friendsLive'),
   gamepadEnabled: document.getElementById('gamepadEnabled'),
   gamepadRow: document.getElementById('gamepadRow'),
   gamepadRecorder: document.getElementById('gamepadRecorder'),
@@ -1073,6 +1082,7 @@ function renderConfig() {
   els.gameMode.checked = Boolean(cfg.game_mode);
   els.multiStream.checked = cfg.multi_stream !== false;
   els.friendsEnabled.checked = cfg.friends_enabled !== false;
+  els.friendsLive.checked = cfg.friends_live !== false;
   els.gamepadEnabled.checked = Boolean(cfg.gamepad_enabled);
   els.alwaysOnTop.checked = cfg.always_on_top !== false;
   els.autoScroll.checked = cfg.auto_scroll !== false;
@@ -1213,6 +1223,7 @@ els.accentBtns.forEach((btn) => {
   ['gameMode', 'game_mode'],
   ['multiStream', 'multi_stream'],
   ['friendsEnabled', 'friends_enabled'],
+  ['friendsLive', 'friends_live'],
   ['gamepadEnabled', 'gamepad_enabled'],
   ['alwaysOnTop', 'always_on_top'],
   ['autoScroll', 'auto_scroll'],

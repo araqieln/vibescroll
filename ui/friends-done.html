@@ -188,11 +188,10 @@
       .mini {
         all: unset;
         position: fixed;
-        left: 8px;
-        top: 50%;
+        right: 11px;
+        top: 9px;
         width: 30px;
         height: 30px;
-        margin-top: -15px;
         border-radius: 50%;
         border: 1.5px solid #22c55e;
         overflow: hidden;
@@ -368,6 +367,16 @@
         const inv = invoke();
         if (inv) await inv('friends_replay_all');
         else window.location.href = 'https://vibescroll.internal/friends-replay';
+      });
+
+      // Scrolling back returns to the last video
+      let wheelAt = 0;
+      const back = () => { window.location.href = 'https://vibescroll.internal/friends-prev'; };
+      window.addEventListener('keydown', (ev) => { if (ev.key === 'ArrowUp') back(); });
+      window.addEventListener('wheel', (ev) => {
+        if (ev.deltaY >= 0 || Date.now() - wheelAt < 600) return;
+        wheelAt = Date.now();
+        back();
       });
 
       render();

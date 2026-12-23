@@ -200,11 +200,11 @@ pub fn spawn_hook_server(
                 }
                 "/friends/check" => {
                     let handle = app.clone();
-                    thread::spawn(move || crate::overlay::check_instagram_inbox(&handle));
+                    thread::spawn(move || crate::friends_sync::check_once(&handle, crate::config::Platform::Instagram));
                     (200, r#"{"ok":true}"#.to_string())
                 }
                 "/friends/refresh" => {
-                    crate::overlay::trigger_friends_sync_async(&app);
+                    crate::friends_sync::collect_async(&app, crate::friends_sync::Collect::Latest);
                     let store = app.state::<crate::friends::FriendsStore>();
                     let snap = store.snapshot();
                     (200, serde_json::to_string(&snap).unwrap_or_default())
