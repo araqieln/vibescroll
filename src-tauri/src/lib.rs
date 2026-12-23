@@ -6,6 +6,8 @@ mod friends_sync;
 mod gamepad;
 mod hotkey;
 mod light;
+#[cfg(target_os = "windows")]
+mod morph;
 mod overlay;
 mod server;
 mod state;

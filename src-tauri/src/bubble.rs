@@ -14,6 +14,8 @@ pub struct BubbleRect {
 
 /// Logical diameter.
 pub const DIAMETER: f64 = 68.0;
+/// The bubble stays a little see-through until the mouse is on it.
+pub const IDLE_OPACITY: f32 = 0.65;
 
 /// Renders the bubble as premultiplied BGRA (`size * size * 4` bytes).
 /// `logo` is straight RGBA, `logo_side` pixels wide and high.
@@ -143,8 +145,7 @@ mod imp {
     const TOPMOST_TIMER: usize = 1;
     const WM_MOUSELEAVE: u32 = 0x02A3;
     const TME_LEAVE: u32 = 0x0000_0002;
-    /// The bubble stays a little see-through until the mouse is on it.
-    const IDLE_ALPHA: u8 = 165;
+    const IDLE_ALPHA: u8 = (IDLE_OPACITY * 255.0) as u8;
 
     #[repr(C)]
     struct TrackMouse {
@@ -397,12 +398,14 @@ mod imp {
         match msg {
             WM_MOUSEACTIVATE => return MA_NOACTIVATE,
             WM_APP_SHOW => {
-                paint(hwnd, 0.4);
+                // Already in place at the end of the shrink animation
+                let zooms: &[f32] = if w == 1 { &[1.0] } else { &[0.4, 0.6, 0.8, 0.95, 1.0] };
+                paint(hwnd, zooms[0]);
                 ShowWindow(hwnd, SW_SHOWNOACTIVATE);
                 SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-                for zoom in [0.6, 0.8, 0.95, 1.0] {
+                for zoom in &zooms[1..] {
                     thread::sleep(Duration::from_millis(14));
-                    paint(hwnd, zoom);
+                    paint(hwnd, *zoom);
                 }
                 // Games and new topmost windows can cover it; cheap to put back on top once a second
                 SetTimer(hwnd, TOPMOST_TIMER, 1000, 0);
@@ -542,17 +545,24 @@ mod imp {
         rx.recv_timeout(Duration::from_secs(2)).unwrap_or(0)
     }
 
-    fn post(msg: u32) {
+    fn post(msg: u32, w: usize) {
         let hwnd = HWND.load(Ordering::SeqCst);
         if hwnd != 0 {
             unsafe {
-                PostMessageW(hwnd, msg, 0, 0);
+                PostMessageW(hwnd, msg, w, 0);
             }
         }
     }
 
+    /// The finished bubble as premultiplied BGRA.
+    pub fn face(side: i32, accent_hex: &str, unread: bool) -> Vec<u8> {
+        let (rgba, logo_side) = logo();
+        render(side, parse_hex(accent_hex), unread, rgba, *logo_side)
+    }
+
+    /// `in_place`: something already grew or shrank into the bubble, so it appears without popping up.
     /// Returns false when the window could not be created (the caller then keeps the player reachable).
-    pub fn show(app: &AppHandle, x: i32, y: i32, scale: f64, accent_hex: &str, unread: bool) -> bool {
+    pub fn show(app: &AppHandle, x: i32, y: i32, scale: f64, accent_hex: &str, unread: bool, in_place: bool) -> bool {
         let _ = APP.set(app.clone());
         if ensure_window() == 0 {
             return false;
@@ -568,7 +578,7 @@ mod imp {
             m.dragged = false;
             m.drag = None;
         }
-        post(WM_APP_SHOW);
+        post(WM_APP_SHOW, usize::from(in_place));
         true
     }
 
@@ -581,7 +591,7 @@ mod imp {
         m.visible = false;
         let out = (m.rect, m.dragged);
         drop(m);
-        post(WM_APP_HIDE);
+        post(WM_APP_HIDE, 0);
         Some(out)
     }
 
@@ -599,7 +609,7 @@ mod imp {
         let visible = m.visible;
         drop(m);
         if visible {
-            post(WM_APP_REDRAW);
+            post(WM_APP_REDRAW, 0);
         }
     }
 }
@@ -607,8 +617,11 @@ mod imp {
 #[cfg(not(target_os = "windows"))]
 mod imp {
     use super::BubbleRect;
-    pub fn show(_app: &tauri::AppHandle, _x: i32, _y: i32, _scale: f64, _accent: &str, _unread: bool) -> bool {
+    pub fn show(_app: &tauri::AppHandle, _x: i32, _y: i32, _scale: f64, _accent: &str, _unread: bool, _in_place: bool) -> bool {
         false
+    }
+    pub fn face(_side: i32, _accent: &str, _unread: bool) -> Vec<u8> {
+        Vec::new()
     }
     pub fn take() -> Option<(BubbleRect, bool)> {
         None
@@ -619,7 +632,7 @@ mod imp {
     pub fn set_unread(_unread: bool) {}
 }
 
-pub use imp::{peek, set_unread, show, take};
+pub use imp::{face, peek, set_unread, show, take};
 
 #[cfg(test)]
 mod tests {

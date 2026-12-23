@@ -410,27 +410,6 @@ mod imp {
     }
 
     /// Moves/resizes without activating or changing z-order. `rect` is `(x, y, width, height)`.
-    pub fn set_window_rect(hwnd: isize, rect: (i32, i32, i32, i32)) {
-        unsafe {
-            SetWindowPos(hwnd, 0, rect.0, rect.1, rect.2, rect.3, SWP_NOZORDER | SWP_NOACTIVATE);
-        }
-    }
-
-    /// Eased move + resize between two rectangles (~200 ms). Blocks, so never call it on the main thread.
-    pub fn animate_window_rect(hwnd: isize, from: (i32, i32, i32, i32), to: (i32, i32, i32, i32)) {
-        const STEPS: i32 = 14;
-        for i in 1..=STEPS {
-            let t = f64::from(i) / f64::from(STEPS);
-            let ease = 1.0 - (1.0 - t).powi(3);
-            let lerp = |a: i32, b: i32| a + (f64::from(b - a) * ease).round() as i32;
-            set_window_rect(
-                hwnd,
-                (lerp(from.0, to.0), lerp(from.1, to.1), lerp(from.2, to.2), lerp(from.3, to.3)),
-            );
-            std::thread::sleep(std::time::Duration::from_millis(14));
-        }
-    }
-
     /// Detects Direct3D exclusive fullscreen (Windows cannot composite desktop overlays over it).
     pub fn is_exclusive_fullscreen() -> bool {
         let mut state: i32 = 0;
@@ -565,4 +544,4 @@ pub use imp::{
     reassert_topmost_noactivate, window_process_name, window_rect,
 };
 #[cfg(target_os = "windows")]
-pub use imp::{animate_window_rect, set_window_opacity, set_window_rect};
+pub use imp::set_window_opacity;

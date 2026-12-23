@@ -61,6 +61,7 @@ User / Global Boss-Key (Win32 RegisterHotKey) / Optional AI Harness Hooks
 - `src-tauri/src/bubble.rs` — Native layered window for the floating mascot (drag, edge snap, unread dot). Not a webview, so it costs no renderer process.
 - `src-tauri/src/gamepad.rs` — XInput + `winmm` polling thread for one assigned button; idle unless enabled and the player is visible.
 - `src-tauri/src/friends_sync.rs` — Off-screen pages for Friends: the live Instagram list, periodic checks, collecting videos, fetching their direct addresses and answering a message with an emoji or a written reply. Scripts: `dm_rows.js` (list rows), `dm_watch.js` (badge, never opens a conversation), `dm_chat.js` (reads an open conversation), `dm_collect.js`, `dm_media.js`, `dm_react.js`.
+- `src-tauri/src/morph.rs` — The player turning into the bubble and back: a picture of the player in a click-through layered window; the real window appears underneath once its page has drawn itself.
 - `src-tauri/src/light.rs` + `light_collect.js` — Saver mode's light feed: opens the site off-screen for a few seconds, reads its video lists, closes it, and feeds the direct addresses to the Friends player. What is left waits in `light.json`.
 - `src-tauri/src/friends.rs` — Decides which DM videos are new, watched or history, holds the queue of the current visit and the badge count, saves all of it in `friends.json`.
 - `src-tauri/src/hotkey.rs` — Dedicated Win32 `RegisterHotKey` worker thread with dynamic rebinding plus optional on-demand `WH_MOUSE_LL` Game Mode wheel controller.

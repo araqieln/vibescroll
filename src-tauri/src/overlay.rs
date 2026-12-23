@@ -102,6 +102,8 @@ const EDGE_MARGIN_X: f64 = 16.0;
 const EDGE_MARGIN_TOP: f64 = 16.0;
 const EDGE_MARGIN_BOTTOM: f64 = 56.0;
 const PANE_GAP: f64 = 2.0;
+/// X is made for wider windows; `X_ZOOM` in 13_x.js keeps our own buttons at their size.
+const X_ZOOM: f64 = 0.85;
 
 static OVERLAY_OP_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
 
@@ -536,6 +538,9 @@ fn ensure_pane_webview(
         )
         .map_err(|e| format!("Failed to add child webview {label}: {e}"))?;
     let _ = wv.set_bounds(bounds);
+    if pane == PaneId::X {
+        let _ = wv.set_zoom(X_ZOOM);
+    }
     let _ = wv.show();
     let mut panes = LIGHT_PANES.lock().unwrap_or_else(|e| e.into_inner());
     panes.retain(|p| *p != pane);
@@ -966,6 +971,19 @@ fn reconcile_panes_locked(
     Ok(())
 }
 
+#[cfg(target_os = "windows")]
+fn morph_look(app: &AppHandle, cfg: &AppConfig, player: crate::morph::Area, bubble: crate::bubble::BubbleRect, scale: f64) -> crate::morph::Look {
+    let unread = cfg.friends_on() && app.state::<FriendsStore>().badge_count() > 0;
+    crate::morph::Look {
+        player,
+        bubble: (bubble.x, bubble.y, bubble.size, bubble.size),
+        scale,
+        opacity: cfg.opacity,
+        face: crate::bubble::face(bubble.size, cfg.accent_hex(), unread),
+        side: bubble.size as usize,
+    }
+}
+
 pub fn show_overlay_sync(app: &AppHandle, focus: bool) -> Result<(), String> {
     let _guard = op_lock().lock().unwrap_or_else(|e| e.into_inner());
     let shared = app.state::<SharedState>();
@@ -989,6 +1007,14 @@ pub fn show_overlay_sync(app: &AppHandle, focus: bool) -> Result<(), String> {
         }
     };
 
+    // Coming back from the bubble: a picture of the player grows out of it while the real one gets ready
+    let fresh = active_panes.iter().any(|p| get_pane_webview(app, *p).is_none());
+    #[cfg(target_os = "windows")]
+    let growing = crate::bubble::peek().and_then(|(rect, _)| {
+        crate::morph::grow(morph_look(app, &cfg, (geom.x, geom.y, geom.width as i32, geom.height as i32), rect, geom.scale))
+    });
+    crate::bubble::take();
+
     if let Err(err) =
         reconcile_panes_locked(app, &host, &cfg, &active_panes, geom, false, false)
     {
@@ -1010,12 +1036,26 @@ pub fn show_overlay_sync(app: &AppHandle, focus: bool) -> Result<(), String> {
         return Ok(());
     }
 
-    // Coming back from the bubble: start at its rectangle and grow into place
-    let bubble = crate::bubble::take().map(|(rect, _)| rect);
+    let play = || {
+        for p in &active_panes {
+            if let Some(wv) = get_pane_webview(app, *p) {
+                set_low_memory(&wv, false);
+                let _ = wv.show();
+                sync_js_flags_on_webview(app, &wv, *p, &cfg, &active_panes, false);
+                let _ = wv.eval(format!("window.__VIBESCROLL__?.resumePlayback({});", cfg.unmute_on_show));
+            }
+        }
+    };
     #[cfg(target_os = "windows")]
-    if let (Some(b), Ok(hwnd)) = (bubble, host.hwnd()) {
-        crate::win_focus::set_window_rect(hwnd.0 as isize, (b.x, b.y, b.size, b.size));
-    }
+    let playing = match (growing, host.hwnd()) {
+        (Some(growing), Ok(hwnd)) => {
+            growing.hand_over(hwnd.0 as isize, fresh, play);
+            true
+        }
+        _ => false,
+    };
+    #[cfg(not(target_os = "windows"))]
+    let playing = false;
     let _ = host.unminimize();
     if let Err(e) = host.show() {
         shared.mark_show_finished();
@@ -1039,25 +1079,8 @@ pub fn show_overlay_sync(app: &AppHandle, focus: bool) -> Result<(), String> {
         let _ = host.set_focus();
     }
 
-    for p in &active_panes {
-        if let Some(wv) = get_pane_webview(app, *p) {
-            set_low_memory(&wv, false);
-            let _ = wv.show();
-            sync_js_flags_on_webview(app, &wv, *p, &cfg, &active_panes, false);
-            let resume_js = format!(
-                "window.__VIBESCROLL__?.resumePlayback({});",
-                cfg.unmute_on_show
-            );
-            let _ = wv.eval(&resume_js);
-        }
-    }
-    #[cfg(target_os = "windows")]
-    if let (Some(b), Ok(hwnd)) = (bubble, host.hwnd()) {
-        crate::win_focus::animate_window_rect(
-            hwnd.0 as isize,
-            (b.x, b.y, b.size, b.size),
-            (geom.x, geom.y, geom.width as i32, geom.height as i32),
-        );
+    if !playing {
+        play();
     }
 
     shared.set_overlay_visible(true);
@@ -1109,6 +1132,10 @@ static BUBBLE_SPOT: Mutex<Option<(i32, i32, Corner, String)>> = Mutex::new(None)
 pub fn minimize_to_bubble_sync(app: &AppHandle) {
     let cfg = app.state::<SharedState>().get_config();
     let mut spot = None;
+    #[cfg(target_os = "windows")]
+    let mut picture = None;
+    #[cfg(not(target_os = "windows"))]
+    let picture: Option<()> = None;
     if let Some(host) = app.get_window(OVERLAY_LABEL) {
         let _guard = op_lock().lock().unwrap_or_else(|e| e.into_inner());
         if let (Ok(pos), Ok(size)) = (host.outer_position(), host.outer_size()) {
@@ -1134,11 +1161,10 @@ pub fn minimize_to_bubble_sync(app: &AppHandle) {
             }
             #[cfg(target_os = "windows")]
             if let Ok(hwnd) = host.hwnd() {
-                crate::win_focus::animate_window_rect(
-                    hwnd.0 as isize,
-                    (pos.x, pos.y, w, h),
-                    (x, y, side, side),
-                );
+                let look = morph_look(app, &cfg, (pos.x, pos.y, w, h), crate::bubble::BubbleRect { x, y, size: side }, scale);
+                picture = crate::morph::shrink(hwnd.0 as isize, look, || {
+                    let _ = host.hide();
+                });
             }
             spot = Some((x, y, scale));
         }
@@ -1146,8 +1172,13 @@ pub fn minimize_to_bubble_sync(app: &AppHandle) {
     hide_overlay_internal(app, false);
     let unread = cfg.friends_on() && app.state::<FriendsStore>().badge_count() > 0;
     let shown = spot.is_some_and(|(x, y, scale)| {
-        crate::bubble::show(app, x, y, scale, cfg.accent_hex(), unread)
+        crate::bubble::show(app, x, y, scale, cfg.accent_hex(), unread, picture.is_some())
     });
+    if picture.is_some() {
+        // The real bubble draws itself underneath first
+        thread::sleep(Duration::from_millis(16));
+    }
+    drop(picture);
     if !shown {
         // Never leave the user without a way back
         let _ = app.state::<SharedState>().toggle_boss_hide(app);

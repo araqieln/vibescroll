@@ -178,3 +178,14 @@
 - **Rationale:** The memory belongs to the sites' pages (ADR-015), so the only large saving is not to have them open. A complete rewrite would not lower memory either and would have to imitate the sites' signed requests; here the page asks for everything itself.
 - **Measured (private working set, one run each):** TikTok 278 MB after 10 swipes (full mode 517 to 587), Instagram 278 MB (full mode 688 to 801), bubble 4 MB. While collecting, for 14 to 24 s, 590 to 720 MB. The next video starts within about 3 ms. The first start shows a video after 5 to 7 s, later ones after 0.6 s, coming back from the bubble 0.8 s.
 - **Price:** No likes, saves, reposts or comments, and the site does not see what is watched, so its suggestions can get weaker. YouTube does not hand out playable addresses and X is text, so both keep their page.
+
+## ADR-036: A Picture Shrinks, Not The Window
+- **Date:** 2026-12-23
+- **Decision:** Shrinking to the bubble and growing back animate a picture of the player (`PrintWindow`) in a layered window: rounded box to circle, the bubble's face fading in. The real window is hidden or placed underneath meanwhile and never resized. Windows' "animation effects" setting is respected.
+- **Rationale:** The old animation resized the real window in 14 steps, and the site laid itself out again at each of them. The last picture is kept while the bubble is shown (about 5 MB), so growing back starts at once and hides the loading screen in saver mode.
+- **Checked:** Screen recordings of both directions, in full and saver mode. Drawing one step takes 0.2 to 2.5 ms.
+
+## ADR-037: X Smaller, Tall Pictures Limited
+- **Date:** 2026-12-23
+- **Decision:** The X page runs at 85 % zoom; our own buttons keep their size. A picture or video taller than 56 % of the window is made narrower until it fits, never cropped.
+- **Checked:** On X's signed-out pages and on a stand-in post built like the signed-in page. Not yet seen with the signed-in page itself.

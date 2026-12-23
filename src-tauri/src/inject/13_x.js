@@ -3,6 +3,9 @@
   // different versions of X: where its parts have other names, more of the page stays visible and nothing breaks.
   const X_AD_LABEL = /^(ad|promoted|reklam|sponsorlu|anzeige|gesponsert|広告|プロモーション)$/i;
   const X_FAILSAFE_MS = 5000;
+  const X_ZOOM = 0.85;
+  /** Tallest picture or video, as a share of the window: the text above it and the buttons below stay in view. */
+  const X_MEDIA_HEIGHT = 0.56;
 
   function isReader() {
     return hostKind() === 'x';
@@ -22,6 +25,26 @@
     }
     syncMascotMenu();
     if (covered && state.menuHost) state.menuHost.hidden = true;
+  }
+
+  /** X shows a tall picture at full width, so it runs out of the window. Narrower means lower, never cropped. */
+  function fitReaderMedia() {
+    const limit = window.innerHeight * X_MEDIA_HEIGHT;
+    const media = 'article :is(a[href*="/photo/"], [data-testid="tweetPhoto"], [data-testid="videoPlayer"], video):not([data-vs-fit])';
+    for (const el of document.querySelectorAll(media)) {
+      const size = el.getBoundingClientRect();
+      if (size.width < 120 || size.height < 60) continue;
+      const isInside = el.parentElement.closest('[data-vs-fit]');
+      el.setAttribute('data-vs-fit', '1');
+      if (isInside || size.height <= limit) continue;
+      let frame = el;
+      for (let up = el.parentElement; up && up.tagName !== 'ARTICLE'; up = up.parentElement) {
+        const r = up.getBoundingClientRect();
+        if (Math.abs(r.width - size.width) > 4 || Math.abs(r.height - size.height) > 4) break;
+        frame = up;
+      }
+      frame.style.maxWidth = `${Math.round((limit * size.width) / size.height)}px`;
+    }
   }
 
   function hideReaderAds() {
@@ -47,6 +70,18 @@
   }
 
   if (isReader()) {
+    // Before the new posts are painted, so nothing jumps
+    let waiting = false;
+    new MutationObserver(() => {
+      if (waiting) return;
+      waiting = true;
+      requestAnimationFrame(() => {
+        waiting = false;
+        fitReaderMedia();
+        hideReaderAds();
+      });
+    }).observe(document, { childList: true, subtree: true });
+
     // Choosing something in the menu, or clicking beside it, closes it
     document.addEventListener('click', (ev) => {
       if (state.railOpen && ev.target.id !== 'vibescroll-hud-host') setTimeout(() => setRailOpen(false), 0);
@@ -90,6 +125,10 @@
       syncHudIcons();
     }
     trimWhileReading();
+    for (const id of ['vibescroll-top-host', 'vibescroll-hud-host', 'vibescroll-menu-host', 'vibescroll-splash-host']) {
+      document.getElementById(id)?.style.setProperty('zoom', String(1 / X_ZOOM));
+    }
+    fitReaderMedia();
     hideReaderAds();
     syncReaderControls();
     const waited = Date.now() - state.bootAt > X_FAILSAFE_MS && document.readyState === 'complete';

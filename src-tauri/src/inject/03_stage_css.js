@@ -5,10 +5,10 @@
     }
     html.vs-reader header[role="banner"] {
       position: fixed !important;
-      top: 46px !important;
+      top: 54px !important;
       left: 0 !important;
       width: 68px !important;
-      height: calc(100vh - 46px) !important;
+      height: calc(100vh - 54px) !important;
       border-right: 1px solid rgba(128, 128, 128, 0.35);
       z-index: 2147483600 !important;
       background: var(--vs-x-bg, #000) !important;
@@ -34,16 +34,16 @@
     }
     /* A strip of its own for the tabs; X's page headers stick right below it */
     html.vs-reader [data-testid="primaryColumn"] {
-      padding-top: 46px;
+      padding-top: 54px;
     }
     html.vs-reader:not(.vs-x-home) [data-testid="primaryColumn"] > div > div:first-child {
-      top: 46px !important;
+      top: 54px !important;
     }
     html.vs-reader body::before {
       content: "";
       position: fixed;
       inset: 0 0 auto;
-      height: 46px;
+      height: 54px;
       z-index: 2147483500;
       pointer-events: none;
       background: var(--vs-x-bg, #000);
