@@ -96,3 +96,15 @@
 - **Rationale:** People who installed an exe have no other way to learn about a new version. The feature has to be in the first release, because copies without it would need a manual update.
 - **Releasing:** Raise the version in `Cargo.toml` and `tauri.conf.json`, put the private key in the clipboard, run `scripts/release.ps1`, then publish `Setup.exe` and `latest.json` together. A release without `latest.json` breaks update checks until the next one. The private key is not in the repository; losing it means existing users can no longer be updated.
 - **Checked:** On 2026-12-22 a separately named test build updated itself from 0.4.0 to 0.4.1 and reopened Settings; a download with the wrong signature was refused.
+
+## ADR-022: Friends Remembers, And Watching Counts As Watched
+- **Date:** 2026-12-23. Replaces ADR-016.
+- **Decision:** Videos are saved in `friends.json`. New means newer than the last known video of the same conversation, or in an unread conversation never read before; everything else is history. Playing for 3 s or half its length marks a video as watched. The Instagram inbox list stays open off-screen and reports changes; TikTok's list is checked every 10 minutes. Conversations are opened only when the user opens or refreshes Friends, and once per platform at the start.
+- **Rationale:** Before, only a button marked videos as watched, the list was rebuilt from old chats on every start, the badge was cleared before collecting, and collecting was cut off after 16 s, so a video could vanish unseen.
+- **Cost:** The open inbox list uses memory and may show the user as online, so it can be switched off. Off means a check every 5 minutes.
+- **Checked:** With stand-in Instagram and TikTok pages in the real app: badge after 1.3 s, no conversation opened for it, only the noticed one opened afterwards. Not checked with real accounts.
+
+## ADR-023: No Rewrite, No Mobile YouTube
+- **Date:** 2026-12-23
+- **Decision:** Keep Tauri and the desktop sites. Split the 4,900-line page script into parts that are joined unchanged at compile time.
+- **Rationale:** The app itself uses 4 MB; the sites' pages use the rest in any language. Measured signed out in a headless Chromium, two runs each, 15 swipes: desktop YouTube 636 and 589 MB, mobile YouTube 586 and 571 MB. Blocking ads, statistics and thumbnails did not lower memory. About 5 % does not justify writing every like, comment and navigation adapter again.

@@ -23,7 +23,10 @@
 | `monitor` | empty | Win32 display name, e.g. `\\\\.\\DISPLAY2`; empty or unplugged falls back to the current/primary monitor |
 | `gamepad_button` | empty | `xinput:<mask>` or `joy:<mask>`; short press = next, hold `450` ms = previous |
 | `BUBBLE_DIAMETER` | `68` | Logical pixels of the floating mascot bubble |
-| `FRIENDS_WATCH_EVERY` | `300` s | Instagram inbox check while the player or bubble is on screen; `30` min after 3 failures |
+| `friends_live` | `true` | Instagram inbox list stays open off-screen while the player or bubble is on screen |
+| `INSTAGRAM_CHECK_EVERY` / `TIKTOK_CHECK_EVERY` | `300` / `600` s | List checks (Instagram only when `friends_live` is off); `30` min after 3 misses |
+| `COLLECT_TIMEOUT` | `60` s | Upper limit; the collector normally reports when it is done |
+| watched after | `3` s or half the video | Friends videos |
 | `CHECK_EVERY` | `24` h | Update check on GitHub, first one `30` s after start; installed copies only |
 | `HOOK_CLIENT_TIMEOUT_MS` | `250` | Max wait in `hooks/vibescroll-hook.py` before failing open / auto-launching |
 

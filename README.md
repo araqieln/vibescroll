@@ -90,7 +90,7 @@ On first launch, VibeScroll opens the **Account Setup** screen:
 | **Consistent Wheel & Keyboard** | Blocks native double-skips so one mouse wheel notch or `↑` / `↓` moves cleanly by exactly one video across Reels, TikTok, and Shorts. |
 | **Platform-Aware Bottom HUD** | **Like** (hover reveals animated Like & clickable Comment stats), **Save / Bookmark** (IG & TikTok), **Repost** (TikTok), **Share** (Copy clean URL or native DM sheet on IG & TikTok), **1x / 2x** speed, **Refresh**, and **Volume** hover slider. |
 | **Seekable Timeline** | Thin YouTube-style red progress bar with `elapsed / duration` right above the bottom dock. |
-| **Persistent Settings & Themes** | Atomic `config.json` and `friends_seen.json` persistence, 6 accent colors × 3 surfaces (`Obsidian`, `Midnight`, `Paper`), and 4 languages (`English`, `Türkçe`, `Deutsch`, `日本語`). |
+| **Persistent Settings & Themes** | Atomic `config.json` and `friends.json` persistence, 6 accent colors × 3 surfaces (`Obsidian`, `Midnight`, `Paper`), and 4 languages (`English`, `Türkçe`, `Deutsch`, `日本語`). |
 | **Optional AI Coding Mode** | Off by default. Enable it in the **AI Mode** tab to automatically pop up while your AI coding harness thinks and hide the moment it replies (includes animated 🔒/🔓 dock lock and harness pinning). |
 
 ---
@@ -120,7 +120,7 @@ Codex asks for approval once: type `/hooks` in Codex. The Python scripts in [`ho
 
 - **Loopback-only & CSRF-hardened:** The optional hook server binds strictly to `127.0.0.1`, validates `Host` (`127.0.0.1` / `localhost`), rejects browser `Origin` headers (`403`), and enforces `POST` on state-changing routes (`405` on `GET`).
 - **Isolated IPC:** Only the local Settings window and the local Friends completion page (`friends-done.html`) have Tauri IPC access; external video sites inside player panes have zero access to native commands.
-- **Local-only storage:** Cookies, sessions, `friends_seen.json`, and atomic `config.json` stay strictly in your OS app-data directories (`%LOCALAPPDATA%\dev.vibescroll.app` and `%APPDATA%\dev.vibescroll.app`).
+- **Local-only storage:** Cookies, sessions, `friends.json` (videos friends sent, with sender names), and atomic `config.json` stay strictly in your OS app-data directories (`%LOCALAPPDATA%\dev.vibescroll.app` and `%APPDATA%\dev.vibescroll.app`).
 - **On-demand input hooks:** Global hide/show uses standard Win32 `RegisterHotKey` (never `WH_KEYBOARD_LL`); Game Mode installs its `WH_MOUSE_LL` scroll listener only while explicitly enabled in Settings and unhooks it immediately when turned off.
 - **Zero telemetry:** No analytics, no tracking, no backend of ours. The installed version asks GitHub once a day whether a newer release exists; copies built from source do not.
 - **Signed updates:** An update is installed only if it was signed with the project's private key.

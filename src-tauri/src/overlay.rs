@@ -15,7 +15,26 @@ use tauri::{
 pub const OVERLAY_LABEL: &str = "overlay";
 pub const LOGIN_LABEL: &str = "login";
 const FRIENDS_SLOT_LABELS: [&str; 2] = ["pane-friends-a", "pane-friends-b"];
-const INJECT_JS: &str = include_str!("inject.js");
+/// One script for the page, split by topic. The parts share one scope, so their order matters.
+const INJECT_JS: &str = concat!(
+    include_str!("inject/01_state.js"),
+    include_str!("inject/02_page.js"),
+    include_str!("inject/03_stage_css.js"),
+    include_str!("inject/04_splash.js"),
+    include_str!("inject/05_stage.js"),
+    include_str!("inject/06_comments.js"),
+    include_str!("inject/07_transitions.js"),
+    include_str!("inject/08_tiktok.js"),
+    include_str!("inject/09_instagram.js"),
+    include_str!("inject/10_youtube.js"),
+    include_str!("inject/11_actions.js"),
+    include_str!("inject/12_tabs.js"),
+    include_str!("inject/13_friends.js"),
+    include_str!("inject/14_mascot.js"),
+    include_str!("inject/15_dock.js"),
+    include_str!("inject/16_navigation.js"),
+    include_str!("inject/17_lifecycle.js"),
+);
 const APP_ICON_PNG: &[u8] = include_bytes!("../icons/128x128.png");
 
 /// Shared WebView2 browser arguments across ALL webviews (overlay panes + settings + login + sync).
