@@ -4,7 +4,7 @@
   const REACTIONS = ['❤️', '😂', '👍'];
 
   function isFriendsPlayer() {
-    return state.friendsMode && location.pathname === '/robots.txt';
+    return (state.friendsMode || state.lightFeed) && location.pathname === '/robots.txt';
   }
 
   function friendsIndex() {
@@ -32,6 +32,10 @@
         showFriendsVideo(next.current);
       }
       loadFriendsAround(friendsIndex());
+      if (state.lightWaiting && friendsIndex() < next.queue.length - 1) {
+        state.lightWaiting = false;
+        goToFriend(friendsIndex() + 1, 1);
+      }
       renderFriendsEnd();
     }
     ensureFriendsSenderBadge();
@@ -143,6 +147,13 @@
     }
     const target = friendsIndex() + direction;
     if (target < 0) return;
+    if (target > last && state.lightFeed) {
+      // The video on screen repeats until the site has sent more
+      if (!state.lightWaiting) friendsSend('friends-end');
+      state.lightWaiting = true;
+      setLoadingIndicator(true);
+      return;
+    }
     if (target > last) {
       state.friendsEnded = true;
       clearStage();
@@ -179,7 +190,7 @@
   }
 
   function markFriendWatched(v) {
-    const it = isFriendsPlayer() && friendsItem();
+    const it = state.friendsMode && isFriendsPlayer() && friendsItem();
     if (!it || it.watched || v.paused || !(v.currentTime >= 3 || v.currentTime >= v.duration * 0.5)) return;
     it.watched = true;
     friendsSend('friends-seen', { id: it.id });
@@ -197,6 +208,12 @@
     let host = document.getElementById('vibescroll-friends-end');
     if (!state.friendsEnded) {
       host?.remove();
+      return;
+    }
+    if (state.lightFeed && state.friends.syncing) {
+      // The first videos are on their way
+      host?.remove();
+      if (!state.splashVisible && !state.hidden) showSplash();
       return;
     }
     dismissSplash(true);
@@ -222,7 +239,7 @@
       document.body.appendChild(host);
     }
     const { syncing, saved } = state.friends;
-    const kind = syncing ? 'Syncing' : saved ? 'Done' : 'Empty';
+    const kind = state.lightFeed ? 'lightEmpty' : `friends${syncing ? 'Syncing' : saved ? 'Done' : 'Empty'}`;
     const button = (text, cls, path) => {
       const b = domEl('button', { type: 'button', class: cls, text });
       b.addEventListener('click', () => friendsSend(path));
@@ -230,11 +247,11 @@
     };
     const box = domEl('div', { class: 'box' }, [
       domEl('img', { src: state.logoDataUri, alt: '' }),
-      domEl('h1', { text: tHud(`friends${kind}`) }),
-      domEl('p', { text: tHud(`friends${kind}Sub`) }),
+      domEl('h1', { text: tHud(kind) }),
+      domEl('p', { text: tHud(`${kind}Sub`) }),
       domEl('div', { class: 'row' }, [
-        ...(saved ? [button(tHud('friendsReplay'), 'main', 'friends-replay')] : []),
-        ...(syncing ? [] : [button(tHud('friendsRefresh'), '', 'friends-refresh')]),
+        ...(saved && !state.lightFeed ? [button(tHud('friendsReplay'), 'main', 'friends-replay')] : []),
+        ...(syncing ? [] : [button(tHud('friendsRefresh'), '', state.lightFeed ? 'reload-pane' : 'friends-refresh')]),
       ]),
     ]);
     host.shadowRoot.querySelector('.box')?.remove();

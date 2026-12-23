@@ -18,7 +18,8 @@
 | `EDGE_MARGIN_TOP` | `16` | Logical pixels from top edge |
 | `EDGE_MARGIN_BOTTOM` | `56` | Logical pixels above Windows taskbar (20px when anchored inside harness window) |
 | `pin_to_harness` | `false` | AI mode: hide when leaving the AI window; a player opened by hand always stays. The player follows that window only while no monitor is chosen |
-| `saver_mode` | `false` | One platform loaded at a time, no split view, no Friends, no parked panes |
+| `saver_mode` | `false` | Instagram and TikTok play in the light player (ADR-035); one platform loaded at a time, no split view, no Friends, no parked panes |
+| `WANTED` / `LOW_WATER` | `30` / `12` | Light feed: videos collected per visit to the site; collecting starts when this many are left |
 | `multi_stream` / `friends_enabled` | `true` | Optional split view and Friends tab (both off in saver mode) |
 | `monitor` | empty | Win32 display name, e.g. `\\\\.\\DISPLAY2`; empty or unplugged falls back to the current/primary monitor |
 | `gamepad_button` | empty | `xinput:<mask>` or `joy:<mask>`; short press = next, hold `450` ms = previous |

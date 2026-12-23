@@ -171,3 +171,10 @@
 - **Date:** 2026-12-23
 - **Decision:** The sites keep choosing the video format; there is no "h264ify" setting.
 - **Rationale:** Measured with the browser's own media report: Instagram already sends H.264 only, YouTube AV1, TikTok mostly HEVC, and all of it is decoded by the graphics card (RTX 5090). Hiding AV1, VP9 and HEVC from YouTube gave 401 and 370 MB against 448 and 359 MB, so no difference. Such a filter helps computers whose graphics card cannot decode AV1 or VP9.
+
+## ADR-035: Saver Mode Has A Light Feed
+- **Date:** 2026-12-23
+- **Decision:** In saver mode Instagram and TikTok videos play from their direct addresses in the Friends player. The site's own page is opened off-screen only until its lists have delivered about 30 videos, again when 12 are left, and is closed at once when the user leaves the tab. Sponsored entries are left out. The waiting list and the last 2000 shown videos are saved in `light.json`.
+- **Rationale:** The memory belongs to the sites' pages (ADR-015), so the only large saving is not to have them open. A complete rewrite would not lower memory either and would have to imitate the sites' signed requests; here the page asks for everything itself.
+- **Measured (private working set, one run each):** TikTok 278 MB after 10 swipes (full mode 517 to 587), Instagram 278 MB (full mode 688 to 801), bubble 4 MB. While collecting, for 14 to 24 s, 590 to 720 MB. The next video starts within about 3 ms. The first start shows a video after 5 to 7 s, later ones after 0.6 s, coming back from the bubble 0.8 s.
+- **Price:** No likes, saves, reposts or comments, and the site does not see what is watched, so its suggestions can get weaker. YouTube does not hand out playable addresses and X is text, so both keep their page.

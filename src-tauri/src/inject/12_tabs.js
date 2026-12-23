@@ -395,7 +395,7 @@
     // The player shows only what works without the site's page
     const isPlayer = hostKind() === 'fr';
     state.hudEls.likeBtn.style.display = isPlayer ? 'none' : '';
-    state.hudEls.postBtn.style.display = isPlayer ? '' : 'none';
+    state.hudEls.postBtn.style.display = isPlayer && !state.lightFeed ? '' : 'none';
     state.hudEls.postBtn.title = tHud('friendsPost');
     state.hudEls.shareDmBtn.style.display = isPlayer ? 'none' : '';
     state.hudEls.saveBtn.style.display = isYt || isPlayer ? 'none' : '';

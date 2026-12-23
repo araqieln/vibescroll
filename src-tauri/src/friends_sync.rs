@@ -60,7 +60,7 @@ fn is_connected(app: &AppHandle, platform: Platform) -> bool {
 }
 
 /// Opens an inbox outside the visible area. Needs the player window, which exists once it was shown.
-fn open_page(app: &AppHandle, label: &str, url: &str, script: String) -> bool {
+pub(crate) fn open_page(app: &AppHandle, label: &str, url: &str, script: String) -> bool {
     let _guard = op_lock().lock().unwrap_or_else(|e| e.into_inner());
     let (Some(host), Ok(url)) = (app.get_window(OVERLAY_LABEL), Url::parse(url)) else {
         return false;
@@ -85,14 +85,14 @@ fn open_page(app: &AppHandle, label: &str, url: &str, script: String) -> bool {
     host.add_child(builder, PhysicalPosition::new(-4000, -4000), PhysicalSize::new(1500, 960)).is_ok()
 }
 
-fn close_page(app: &AppHandle, label: &str) {
+pub(crate) fn close_page(app: &AppHandle, label: &str) {
     if app.get_webview(label).is_some() {
         let _guard = op_lock().lock().unwrap_or_else(|e| e.into_inner());
         close_and_wait(app, label);
     }
 }
 
-fn wait_for<T>(timeout: Duration, mut poll: impl FnMut() -> Option<T>) -> Option<T> {
+pub(crate) fn wait_for<T>(timeout: Duration, mut poll: impl FnMut() -> Option<T>) -> Option<T> {
     let start = Instant::now();
     while start.elapsed() < timeout {
         if let Some(value) = poll() {

@@ -5,6 +5,7 @@ mod friends;
 mod friends_sync;
 mod gamepad;
 mod hotkey;
+mod light;
 mod overlay;
 mod server;
 mod state;
@@ -435,6 +436,7 @@ pub fn run() {
 
             app.manage(shared.clone());
             app.manage(friends_store);
+            app.manage(light::LightStore::new(app.handle()));
             app.manage(updates::AvailableUpdate::default());
             shared.spawn_watchdog(app.handle().clone());
             spawn_hook_server(

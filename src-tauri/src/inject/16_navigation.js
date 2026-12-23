@@ -202,7 +202,7 @@
     // The video repeats while a reply is being written
     if (state.navigating || state.hidden || state.replyOpen || hasOpenSiteDialog()) return;
     const dir = direction >= 0 ? 1 : -1;
-    if (state.friendsMode) {
+    if (state.friendsMode || state.lightFeed) {
       beginSwipe(dir);
       navigateFriends(dir);
       return;

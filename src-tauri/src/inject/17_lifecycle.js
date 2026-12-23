@@ -202,7 +202,7 @@
     tryDismissSplashIfReady();
   }
 
-  if (state.friendsMode) {
+  if (isFriendsPlayer()) {
     const ready = () => friendsSend('friends-ready');
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ready);
     else ready();

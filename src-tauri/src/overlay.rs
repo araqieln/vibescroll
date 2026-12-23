@@ -55,6 +55,8 @@ const PARK_EVICT_AFTER: Duration = Duration::from_secs(20);
 
 static PARKED_AT: OnceLock<Mutex<HashMap<PaneId, Instant>>> = OnceLock::new();
 static SWEEPER_STARTED: OnceLock<()> = OnceLock::new();
+/// Panes that were opened with the light player instead of the site.
+static LIGHT_PANES: Mutex<Vec<PaneId>> = Mutex::new(Vec::new());
 
 fn parked_map() -> &'static Mutex<HashMap<PaneId, Instant>> {
     PARKED_AT.get_or_init(|| Mutex::new(HashMap::new()))
@@ -450,6 +452,11 @@ fn ensure_pane_webview(
         position: PhysicalPosition::new(phys_x, 0).into(),
         size: PhysicalSize::new(phys_w, phys_h).into(),
     };
+    let light = crate::light::platform_of(app, pane).is_some();
+    if LIGHT_PANES.lock().unwrap_or_else(|e| e.into_inner()).contains(&pane) != light {
+        // Saver mode was switched while the pane was open
+        close_and_wait(app, label);
+    }
     if let Some(existing) = app.get_webview(label) {
         parked_map()
             .lock()
@@ -467,12 +474,13 @@ fn ensure_pane_webview(
     let unread = friends_store.badge_count();
     let platform = pane.as_platform().unwrap_or(Platform::Instagram);
     let is_friends = pane == PaneId::Friends;
-    let feed = if is_friends { FRIENDS_PLAYER_URL } else { platform.feed_url() };
+    let feed = if is_friends || light { FRIENDS_PLAYER_URL } else { platform.feed_url() };
     let url = Url::parse(feed).map_err(|e| format!("Invalid URL: {e}"))?;
     let boot = format!(
-        "window.__VIBESCROLL_INIT__ = {{ panePlatform: {:?}, friendsMode: {}, friendsUnread: {}, visiblePlatforms: {}, activePanes: {}, isAudioOwner: true, aiMode: {}, updateReady: {}, saverMode: {}, skipAds: {}, multiStream: {}, friendsEnabled: {}, autoScroll: {}, unmuteOnShow: {}, alwaysOpen: {}, volume: {}, playbackRate: {}, accentHex: {:?}, language: {:?}, logoDataUri: {:?}, startHidden: {} }};\n{}",
+        "window.__VIBESCROLL_INIT__ = {{ panePlatform: {:?}, friendsMode: {}, lightFeed: {}, friendsUnread: {}, visiblePlatforms: {}, activePanes: {}, isAudioOwner: true, aiMode: {}, updateReady: {}, saverMode: {}, skipAds: {}, multiStream: {}, friendsEnabled: {}, autoScroll: {}, unmuteOnShow: {}, alwaysOpen: {}, volume: {}, playbackRate: {}, accentHex: {:?}, language: {:?}, logoDataUri: {:?}, startHidden: {} }};\n{}",
         if is_friends { "friends" } else { platform.id() },
         is_friends,
+        light,
         unread,
         switcher_json(cfg),
         active_panes_json(active_panes),
@@ -529,6 +537,11 @@ fn ensure_pane_webview(
         .map_err(|e| format!("Failed to add child webview {label}: {e}"))?;
     let _ = wv.set_bounds(bounds);
     let _ = wv.show();
+    let mut panes = LIGHT_PANES.lock().unwrap_or_else(|e| e.into_inner());
+    panes.retain(|p| *p != pane);
+    if light {
+        panes.push(pane);
+    }
 
     Ok(wv)
 }
@@ -560,7 +573,28 @@ pub(crate) fn handle_internal_command(app: &AppHandle, source_pane: PaneId, nav_
                 .filter(|p| matches!(p, Platform::Instagram | Platform::Tiktok))
         };
 
+        // The light feed uses the Friends player and its messages
+        if let Some(p) = crate::light::platform_of(&handle, source_pane) {
+            let id = q_param("id").unwrap_or_default();
+            match path.as_str() {
+                "/friends-ready" | "/friends-end" => return crate::light::on_ready(&handle, p),
+                "/friends-at" => return crate::light::on_moved(&handle, p, &id),
+                "/friends-broken" => return crate::light::on_broken(&handle, p, &id),
+                _ => {}
+            }
+        }
+
         match path.as_str() {
+            "/light-items" => {
+                if let (Some(p), Some(data)) = (dm_platform(), q_param("data")) {
+                    crate::light::on_items(&handle, p, &data);
+                }
+            }
+            "/light-done" => {
+                if let Some(p) = dm_platform() {
+                    crate::light::on_done(&handle, p);
+                }
+            }
             "/open-settings" => {
                 crate::show_settings_window(&handle);
             }
@@ -729,6 +763,8 @@ fn sync_js_flags_on_webview(
     let unread = app.state::<FriendsStore>().badge_count();
     let friends = if pane == PaneId::Friends {
         app.state::<FriendsStore>().player_json(now_s())
+    } else if let Some(p) = crate::light::platform_of(app, pane) {
+        app.state::<crate::light::LightStore>().player_json(p)
     } else {
         "null".to_string()
     };
@@ -797,6 +833,9 @@ fn reload_pane(app: &AppHandle, pane: PaneId) {
     if pane == PaneId::Friends {
         collect_async(app, Collect::Latest);
         return;
+    }
+    if let Some(p) = crate::light::platform_of(app, pane) {
+        crate::light::start_over(app, p);
     }
     {
         let _guard = op_lock().lock().unwrap_or_else(|e| e.into_inner());
