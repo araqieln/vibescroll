@@ -5,7 +5,7 @@
 <h1 align="center">VibeScroll</h1>
 
 <p align="center">
-  <strong>A fast, lightweight desktop player for Instagram Reels, TikTok, and YouTube Shorts.</strong><br/>
+  <strong>A small desktop player for Instagram Reels, TikTok, YouTube Shorts and your X feed.</strong><br/>
   Watch 1, 2, or 3 short-video feeds side-by-side in a clean borderless mini window that stays above apps and borderless games — with a global hide/show hotkey and an optional <strong>AI Coding Harness Mode</strong>.
 </p>
 
@@ -24,13 +24,14 @@ Watching Reels, TikTok, or Shorts on desktop usually means heavy browser tabs fu
 
 VibeScroll gives you a dedicated native desktop mini-player:
 - **Clean full-bleed vertical video** — strips sidebars, nav chrome, and feed clutter automatically while leaving login & 2FA screens untouched, with YouTube-style center Play/Pause animations and a perceptual volume curve.
-- **Unified Friends DM Feed (`👥`)** — collects incoming Instagram & TikTok DM videos (including group chats, strictly excluding your own sent videos) into a single smooth feed with sender avatar + platform logo badge, zero-splash pre-warmed switching, red unread badge, and an explicit **`✓ Watched`** checkmark so watched videos never return.
+- **Friends tab (`👥`)**: plays the videos and photo posts friends sent you on Instagram and TikTok, one after the other, without loading screens. You can react with an emoji or write a reply, and it goes to the exact message. A red badge shows new ones; watched ones do not come back.
+- **X tab**: your own feed for reading, with X's like, repost and reply buttons.
 - **Interactive Comments Drawer (`💬`)** — hover the Like button and click the comment count to open a sleek bottom-sheet comments drawer across Instagram Reels, TikTok, and YouTube Shorts.
 - **Multi-Stream Split View (1x / 2x / 3x)** — hover any inactive platform tab (or Friends) in the top bar and click **`+`** to stream two or three feeds side-by-side simultaneously, each scrolling and playing audio independently. Hover and click **`−`** to shrink back to 1 pane.
 - **Game Mode (Global Scroll Wheel)** — toggle **Game Mode** in Settings to control videos with your mouse wheel from anywhere on screen while playing games or working in another app.
 - **First-run account setup & custom tab order** — connect only the platforms you want on first launch, reorder them (`1st / 2nd / 3rd`), or hide/unhide any platform in Settings.
 - **Always-on-top & Global Boss Key** — stays cleanly above apps and borderless-fullscreen games without stealing focus; press your custom global shortcut (default `Alt+Shift+V`) anywhere to mute/hide or instantly restore.
-- **Low-overhead resource lifecycle** — on-demand Settings window (0 MB when closed), hidden parked panes with 45s idle eviction, sequential DM sync, and capped WebView2 renderer memory.
+- **Saver mode**: Reels and TikTok play at about 280 MB of RAM, because the site is only open while the next videos are collected.
 - **Optional AI Coding Mode** — turn on the extra **AI Mode** tab if you want VibeScroll to wake up automatically while **Claude Code**, **OpenCode**, **Codex**, or **Antigravity** is thinking and vanish the instant it replies.
 
 ---
@@ -71,12 +72,13 @@ On first launch, VibeScroll opens the **Account Setup** screen:
 
 | Feature | Details |
 |---|---|
-| **Unified Friends DM Feed** | Green **`👥`** tab in the top bar collects up to 50 incoming DM videos from Instagram & TikTok (including group chats, excluding your own sent videos), shows sender avatar + Instagram/TikTok logo + **`✓ Watched`** checkmark, displays a red unread badge (Instagram is checked every 5 minutes on its own; TikTok at startup and on refresh), and uses a 2-slot ping-pong buffer for instant zero-splash scrolling. |
+| **Friends Tab** | The green **`👥`** tab plays up to 50 videos and photo posts friends sent on Instagram and TikTok, group chats included and your own left out. Send ❤️ 😂 👍 or a written reply to the exact message, or open the original post to like and comment. A video counts as watched after 3 seconds. New Instagram videos light the red badge within seconds (this keeps the inbox open, about 100 MB; can be switched off), TikTok is checked every 10 minutes. |
 | **Interactive Comments Drawer** | Hover the Like button and click the **💬** comment count to slide up a clean full-width bottom-sheet comments drawer on Instagram Reels, TikTok, and YouTube Shorts. |
 | **Multi-Stream Split View** | Hover any platform tab (or Friends) and click **`+`** to watch up to **3 streams simultaneously side-by-side** in one unified host window (`Window::add_child`), each scrolling and playing audio independently with per-pane volume/mute controls. |
 | **Game Mode (Global Wheel)** | Optional toggle in **Settings → Controls** lets your mouse scroll wheel skip forward/back from anywhere on screen without moving the cursor onto VibeScroll (zero hook overhead when disabled). Pausing the video pauses the wheel too. |
 | **Multi-Monitor Picker** | Click any corner of any monitor in the to-scale map in **Settings → Player**. Handles mixed DPI, portrait monitors and unplugged screens. |
 | **Saver Mode** | Reels and TikTok play in a light player that keeps the site closed: about 280 MB instead of 520 to 800. No likes, saves or comments there, and the site does not learn from what you watch. Shorts and X keep their own page. Shrinking to the bubble leaves about 4 MB. |
+| **See-Through Player** | Set the opacity from 30 to 100 percent, and let clicks reach the window behind the player. |
 | **Floating Mascot Bubble** | The mascot button in the top right corner shrinks the player to a small icon. Drag it anywhere; click it and the player grows back in the nearest corner. |
 | **Game Controller** | Assign one controller button in Settings: press for the next video, hold for the previous one. The game receives the button too, so pick one it does not use. |
 | **X Feed** | A fourth tab for reading your own X feed in the same small window, with X's own reply, repost and like buttons. X's menu slides in from the left. Links open in your browser. |
@@ -124,7 +126,7 @@ Codex asks for approval once: type `/hooks` in Codex. The Python scripts in [`ho
 
 - **Loopback-only & CSRF-hardened:** The optional hook server binds strictly to `127.0.0.1`, validates `Host` (`127.0.0.1` / `localhost`), rejects browser `Origin` headers (`403`), and enforces `POST` on state-changing routes (`405` on `GET`).
 - **Isolated IPC:** Only the local Settings window has Tauri IPC access; external video sites inside player panes have zero access to native commands.
-- **Local-only storage:** Cookies, sessions, `friends.json` (videos friends sent, with sender names), and atomic `config.json` stay strictly in your OS app-data directories (`%LOCALAPPDATA%\dev.vibescroll.app` and `%APPDATA%\dev.vibescroll.app`).
+- **Local-only storage:** Cookies, sessions, `friends.json` (videos friends sent, with sender names), `light.json` (videos waiting in saver mode), and atomic `config.json` stay strictly in your OS app-data directories (`%LOCALAPPDATA%\dev.vibescroll.app` and `%APPDATA%\dev.vibescroll.app`).
 - **On-demand input hooks:** Global hide/show uses standard Win32 `RegisterHotKey` (never `WH_KEYBOARD_LL`); Game Mode installs its `WH_MOUSE_LL` scroll listener only while explicitly enabled in Settings and unhooks it immediately when turned off.
 - **Zero telemetry:** No analytics, no tracking, no backend of ours. The installed version asks GitHub once a day whether a newer release exists; copies built from source do not.
 - **Signed updates:** An update is installed only if it was signed with the project's private key.
