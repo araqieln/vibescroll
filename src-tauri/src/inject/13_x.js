@@ -5,7 +5,7 @@
   const X_FAILSAFE_MS = 5000;
   const X_ZOOM = 0.85;
   /** Tallest picture or video, as a share of the window: the text above it and the buttons below stay in view. */
-  const X_MEDIA_HEIGHT = 0.56;
+  const X_MEDIA_HEIGHT = 0.48;
 
   function isReader() {
     return hostKind() === 'x';
@@ -27,23 +27,29 @@
     if (covered && state.menuHost) state.menuHost.hidden = true;
   }
 
-  /** X shows a tall picture at full width, so it runs out of the window. Narrower means lower, never cropped. */
-  function fitReaderMedia() {
+  const X_MEDIA = ':is(a[href*="/photo/"], [data-testid="tweetPhoto"], [data-testid="videoPlayer"], video)';
+  // X opens a post with a placeholder and gives the picture or video its real height later
+  const readerMediaSizes = isReader() && new ResizeObserver((entries) => entries.forEach((entry) => fitReaderMedia(entry.target)));
+
+  /** X shows tall media at full width, so it runs out of the window. Narrower means lower, never cropped. */
+  function fitReaderMedia(el) {
     const limit = window.innerHeight * X_MEDIA_HEIGHT;
-    const media = 'article :is(a[href*="/photo/"], [data-testid="tweetPhoto"], [data-testid="videoPlayer"], video):not([data-vs-fit])';
-    for (const el of document.querySelectorAll(media)) {
-      const size = el.getBoundingClientRect();
-      if (size.width < 120 || size.height < 60) continue;
-      const isInside = el.parentElement.closest('[data-vs-fit]');
+    const size = el.getBoundingClientRect();
+    if (size.width < 120 || size.height <= limit + 2) return;
+    let frame = el;
+    for (let up = el.parentElement; up && up.tagName !== 'ARTICLE'; up = up.parentElement) {
+      const r = up.getBoundingClientRect();
+      if (Math.abs(r.width - size.width) > 4 || Math.abs(r.height - size.height) > 4) break;
+      frame = up;
+    }
+    frame.style.maxWidth = `${Math.floor((limit * size.width) / size.height)}px`;
+  }
+
+  function watchReaderMedia() {
+    for (const el of document.querySelectorAll(`article ${X_MEDIA}:not([data-vs-fit])`)) {
       el.setAttribute('data-vs-fit', '1');
-      if (isInside || size.height <= limit) continue;
-      let frame = el;
-      for (let up = el.parentElement; up && up.tagName !== 'ARTICLE'; up = up.parentElement) {
-        const r = up.getBoundingClientRect();
-        if (Math.abs(r.width - size.width) > 4 || Math.abs(r.height - size.height) > 4) break;
-        frame = up;
-      }
-      frame.style.maxWidth = `${Math.round((limit * size.width) / size.height)}px`;
+      // The outermost one sets the size of everything inside it
+      if (!el.parentElement.closest(X_MEDIA)) readerMediaSizes.observe(el);
     }
   }
 
@@ -77,7 +83,7 @@
       waiting = true;
       requestAnimationFrame(() => {
         waiting = false;
-        fitReaderMedia();
+        watchReaderMedia();
         hideReaderAds();
       });
     }).observe(document, { childList: true, subtree: true });
@@ -128,7 +134,7 @@
     for (const id of ['vibescroll-top-host', 'vibescroll-hud-host', 'vibescroll-menu-host', 'vibescroll-splash-host']) {
       document.getElementById(id)?.style.setProperty('zoom', String(1 / X_ZOOM));
     }
-    fitReaderMedia();
+    watchReaderMedia();
     hideReaderAds();
     syncReaderControls();
     const waited = Date.now() - state.bootAt > X_FAILSAFE_MS && document.readyState === 'complete';

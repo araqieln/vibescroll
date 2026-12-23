@@ -187,5 +187,5 @@
 
 ## ADR-037: X Smaller, Tall Pictures Limited
 - **Date:** 2026-12-23
-- **Decision:** The X page runs at 85 % zoom; our own buttons keep their size. A picture or video taller than 56 % of the window is made narrower until it fits, never cropped.
-- **Checked:** On X's signed-out pages and on a stand-in post built like the signed-in page. Not yet seen with the signed-in page itself.
+- **Decision:** The X page runs at 85 % zoom; our own buttons keep their size. A picture or video taller than 48 % of the window is made narrower until it fits, never cropped. The size is watched, because X opens a post with a placeholder and gives the media its real height later; measuring once missed most of them.
+- **Checked:** In the signed-in feed, 28 videos and 42 picture tiles over 32 steps: none taller than the limit.

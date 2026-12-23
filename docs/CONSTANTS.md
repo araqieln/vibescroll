@@ -23,7 +23,7 @@
 | `multi_stream` / `friends_enabled` | `true` | Optional split view and Friends tab (both off in saver mode) |
 | `monitor` | empty | Win32 display name, e.g. `\\\\.\\DISPLAY2`; empty or unplugged falls back to the current/primary monitor |
 | `gamepad_button` | empty | `xinput:<mask>` or `joy:<mask>`; short press = next, hold `450` ms = previous |
-| `X_ZOOM` / `X_MEDIA_HEIGHT` | `0.85` / `0.56` | X page scale (set in `overlay.rs` and `13_x.js`, keep both equal); tallest picture as a share of the window |
+| `X_ZOOM` / `X_MEDIA_HEIGHT` | `0.85` / `0.48` | X page scale (set in `overlay.rs` and `13_x.js`, keep both equal); tallest picture as a share of the window |
 | `SHRINK_MS` / `GROW_MS` | `300` / `340` ms | Player to bubble and back (`morph.rs`) |
 | `BUBBLE_DIAMETER` | `68` | Logical pixels of the floating mascot bubble |
 | `friends_live` | `true` | Instagram inbox list stays open off-screen while the player or bubble is on screen |
