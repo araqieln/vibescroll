@@ -65,7 +65,7 @@
   // Keep Instagram/TikTok's IntersectionObserver locked onto the exact staged video
   // by centering its non-fixed parent reel card in the underlying feed viewport.
   function syncSiteViewportToVideo(video) {
-    if (!video || !video.isConnected || hostKind() === 'yt') return;
+    if (!video || !video.isConnected || hostKind() === 'yt' || hostKind() === 'fr') return;
     let anchor = video.parentElement;
     for (let i = 0; i < 8 && anchor && anchor !== document.body; i++) {
       const cs = getComputedStyle(anchor);
@@ -96,6 +96,8 @@
     const backHost = document.getElementById('vibescroll-back-host');
     const playFx = document.getElementById('vibescroll-play-fx');
     const loader = document.getElementById('vibescroll-loader');
+    const friendsEnd = document.getElementById('vibescroll-friends-end');
+    if (friendsEnd) keepNodes.add(friendsEnd);
     if (hudHost) keepNodes.add(hudHost);
     if (topHost) keepNodes.add(topHost);
     if (state.menuHost) keepNodes.add(state.menuHost);
@@ -153,6 +155,7 @@
   }
 
   function preloadNeighborVideos(current) {
+    if (hostKind() === 'fr') return; // loadFriendsAround does it
     const videos = Array.from(document.querySelectorAll('video'));
     const idx = videos.indexOf(current);
     if (idx < 0) return;

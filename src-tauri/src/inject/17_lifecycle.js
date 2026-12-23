@@ -167,6 +167,7 @@
   }
 
   function maintain() {
+    document.documentElement?.classList.toggle('vs-gate', isAuthOrGatePage());
     if (state.splashVisible) mountSplashIfNeeded();
     ensureStageStyle();
     ensureDomObserver();
@@ -176,6 +177,12 @@
     refreshStageIfNeeded();
     syncDialogVisibility();
     tryDismissSplashIfReady();
+  }
+
+  if (state.friendsMode) {
+    const ready = () => friendsSend('friends-ready');
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ready);
+    else ready();
   }
 
   if (document.readyState === 'loading') {
@@ -246,12 +253,7 @@
       }
     }
 
-    const meta = state.friendsMode && state.friendsMeta;
-    if (meta && !meta.watched && !v.paused && (cur >= 3 || cur >= dur * 0.5)) {
-      meta.watched = true;
-      ensureFriendsSenderBadge();
-      window.location.href = `https://vibescroll.internal/friends-seen?id=${encodeURIComponent(meta.id)}`;
-    }
+    markFriendWatched(v);
 
     if (!state.autoScroll || state.userPaused) {
       state.lastTime = cur;
@@ -314,7 +316,6 @@
         }
         state.friendsUnread = patch.friendsUnread;
       }
-      if (patch.friendsMeta !== undefined) state.friendsMeta = patch.friendsMeta;
       if (typeof patch.isAudioOwner === 'boolean') state.isAudioOwner = patch.isAudioOwner;
       if (typeof patch.aiMode === 'boolean') state.aiMode = patch.aiMode;
       if (typeof patch.updateReady === 'boolean') state.updateReady = patch.updateReady;
@@ -342,7 +343,7 @@
       if (v && !state.hidden) applyMediaPrefs(v);
       applyThemeToDom();
       renderTopSwitcher();
-      ensureFriendsSenderBadge();
+      if (patch.friends) syncFriends(patch.friends);
       syncHudIcons();
     },
     setVolume(level) {

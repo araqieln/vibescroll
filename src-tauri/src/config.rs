@@ -143,6 +143,10 @@ pub struct AppConfig {
     pub debounce_ms: u64,
     pub stale_timeout_secs: u64,
     pub scale_percent: u8,
+    /// Window opacity in percent; 100 = solid.
+    pub opacity: u8,
+    /// Mouse clicks go to the window behind the player.
+    pub click_through: bool,
     pub corner: Corner,
     /// Windows display name (e.g. `\\.\DISPLAY2`); empty = wherever the player already is.
     pub monitor: String,
@@ -183,6 +187,8 @@ impl Default for AppConfig {
             debounce_ms: DEFAULT_DEBOUNCE_MS,
             stale_timeout_secs: STALE_SESSION_SECS,
             scale_percent: DEFAULT_SCALE_PERCENT,
+            opacity: 100,
+            click_through: false,
             corner: Corner::BottomRight,
             monitor: String::new(),
             saver_mode: false,
@@ -269,6 +275,8 @@ impl AppConfig {
         self.debounce_ms = self.debounce_ms.min(15_000);
         self.stale_timeout_secs = self.stale_timeout_secs.clamp(30, 3600);
         self.scale_percent = self.scale_percent.clamp(14, 35);
+        self.opacity = self.opacity.clamp(30, 100);
+        self.friends_live &= self.friends_enabled;
         self.volume = self.volume.clamp(0.0, 1.0);
         self.playback_rate = if self.playback_rate >= 1.75 { 2.0 } else { 1.0 };
         if !matches!(self.language.as_str(), "tr" | "en" | "de" | "ja") {

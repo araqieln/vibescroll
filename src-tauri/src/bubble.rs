@@ -141,6 +141,18 @@ mod imp {
     const IDC_HAND: usize = 32649;
     const ULW_ALPHA: u32 = 2;
     const TOPMOST_TIMER: usize = 1;
+    const WM_MOUSELEAVE: u32 = 0x02A3;
+    const TME_LEAVE: u32 = 0x0000_0002;
+    /// The bubble stays a little see-through until the mouse is on it.
+    const IDLE_ALPHA: u8 = 165;
+
+    #[repr(C)]
+    struct TrackMouse {
+        size: u32,
+        flags: u32,
+        hwnd: isize,
+        hover_time: u32,
+    }
 
     #[repr(C)]
     #[derive(Clone, Copy, Default)]
@@ -226,6 +238,7 @@ mod imp {
         fn SetWindowPos(hwnd: isize, after: isize, x: i32, y: i32, w: i32, h: i32, flags: u32) -> i32;
         fn SetCapture(hwnd: isize) -> isize;
         fn ReleaseCapture() -> i32;
+        fn TrackMouseEvent(event: *mut TrackMouse) -> i32;
         fn GetCursorPos(pt: *mut Point) -> i32;
         fn LoadCursorW(instance: isize, name: usize) -> isize;
         fn SetTimer(hwnd: isize, id: usize, ms: u32, func: isize) -> usize;
@@ -273,6 +286,7 @@ mod imp {
         scale: f64,
         accent: [u8; 3],
         unread: bool,
+        hovered: bool,
         visible: bool,
         /// Set once the user has moved the bubble since it appeared.
         dragged: bool,
@@ -286,6 +300,7 @@ mod imp {
         scale: 1.0,
         accent: [0xf4, 0x72, 0xb6],
         unread: false,
+        hovered: false,
         visible: false,
         dragged: false,
         drag: None,
@@ -305,9 +320,9 @@ mod imp {
 
     /// Paints the bubble at `zoom` of its final size, centered on its final rectangle.
     fn paint(hwnd: isize, zoom: f32) {
-        let (rect, accent, unread) = {
+        let (rect, accent, unread, hovered) = {
             let m = model();
-            (m.rect, m.accent, m.unread)
+            (m.rect, m.accent, m.unread, m.hovered)
         };
         let size = ((rect.size as f32 * zoom).round() as i32).max(1);
         let offset = (rect.size - size) / 2;
@@ -331,7 +346,7 @@ mod imp {
                 let old = SelectObject(dc, bitmap);
                 let dst = Point { x: rect.x + offset, y: rect.y + offset };
                 let extent = Point { x: size, y: size };
-                let blend = BlendFunction { op: 0, flags: 0, source_alpha: 255, alpha_format: 1 };
+                let blend = BlendFunction { op: 0, flags: 0, source_alpha: if hovered { 255 } else { IDLE_ALPHA }, alpha_format: 1 };
                 UpdateLayeredWindow(
                     hwnd,
                     screen,
@@ -416,7 +431,18 @@ mod imp {
                 SetCapture(hwnd);
                 return 0;
             }
+            WM_MOUSELEAVE => {
+                model().hovered = false;
+                paint(hwnd, 1.0);
+                return 0;
+            }
             WM_MOUSEMOVE => {
+                let entered = !std::mem::replace(&mut model().hovered, true);
+                if entered {
+                    let size = std::mem::size_of::<TrackMouse>() as u32;
+                    TrackMouseEvent(&mut TrackMouse { size, flags: TME_LEAVE, hwnd, hover_time: 0 });
+                    paint(hwnd, 1.0);
+                }
                 let mut cursor = Point::default();
                 GetCursorPos(&mut cursor);
                 let target = {
@@ -537,6 +563,7 @@ mod imp {
             m.scale = scale;
             m.accent = parse_hex(accent_hex);
             m.unread = unread;
+            m.hovered = false;
             m.visible = true;
             m.dragged = false;
             m.drag = None;

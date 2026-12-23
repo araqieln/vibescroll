@@ -1,6 +1,6 @@
 use crate::config::{webview_profile_dir, AppConfig, Corner, Platform};
-use crate::friends::{DmVideoItem, FriendsStore};
-use crate::friends_sync::{collect_async, Collect};
+use crate::friends::FriendsStore;
+use crate::friends_sync::{collect_async, load_media_async, now_s, Collect};
 use crate::state::{PaneId, SharedState};
 use std::collections::HashMap;
 use std::fs;
@@ -14,7 +14,9 @@ use tauri::{
 
 pub const OVERLAY_LABEL: &str = "overlay";
 pub const LOGIN_LABEL: &str = "login";
-const FRIENDS_SLOT_LABELS: [&str; 2] = ["pane-friends-a", "pane-friends-b"];
+/// The Friends player builds itself on this nearly empty page. It has to be on tiktok.com, because
+/// TikTok's video server only answers its own site; Instagram's answers any.
+const FRIENDS_PLAYER_URL: &str = "https://www.tiktok.com/robots.txt";
 /// One script for the page, split by topic. The parts share one scope, so their order matters.
 const INJECT_JS: &str = concat!(
     include_str!("inject/01_state.js"),
@@ -45,19 +47,8 @@ pub(crate) const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,ms
 
 const PARK_EVICT_AFTER: Duration = Duration::from_secs(45);
 
-#[derive(Default)]
-struct FriendsSlots {
-    active_slot: usize,
-    slot_urls: [Option<String>; 2],
-}
-
-static FRIENDS_SLOTS: OnceLock<Mutex<FriendsSlots>> = OnceLock::new();
 static PARKED_AT: OnceLock<Mutex<HashMap<PaneId, Instant>>> = OnceLock::new();
 static SWEEPER_STARTED: OnceLock<()> = OnceLock::new();
-
-fn friends_slots() -> &'static Mutex<FriendsSlots> {
-    FRIENDS_SLOTS.get_or_init(|| Mutex::new(FriendsSlots::default()))
-}
 
 fn parked_map() -> &'static Mutex<HashMap<PaneId, Instant>> {
     PARKED_AT.get_or_init(|| Mutex::new(HashMap::new()))
@@ -95,30 +86,8 @@ fn ensure_idle_sweeper(app: &AppHandle) {
     });
 }
 
-fn active_friends_webview(app: &AppHandle) -> Option<Webview> {
-    let slot = friends_slots()
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .active_slot;
-    app.get_webview(FRIENDS_SLOT_LABELS[slot])
-        .or_else(|| app.get_webview(pane_label(PaneId::Friends)))
-}
-
 fn get_pane_webview(app: &AppHandle, pane: PaneId) -> Option<Webview> {
-    if pane == PaneId::Friends {
-        active_friends_webview(app)
-    } else {
-        app.get_webview(pane_label(pane))
-    }
-}
-
-fn close_all_friends_webviews(app: &AppHandle) {
-    close_and_wait(app, pane_label(PaneId::Friends));
-    close_and_wait(app, FRIENDS_SLOT_LABELS[0]);
-    close_and_wait(app, FRIENDS_SLOT_LABELS[1]);
-    let mut slots = friends_slots().lock().unwrap_or_else(|e| e.into_inner());
-    slots.active_slot = 0;
-    slots.slot_urls = [None, None];
+    app.get_webview(pane_label(pane))
 }
 
 const EDGE_MARGIN_X: f64 = 16.0;
@@ -410,14 +379,6 @@ fn collect_garbage(wv: &Webview) {
     });
 }
 
-fn friends_meta_json(app: &AppHandle) -> String {
-    let snap = app.state::<FriendsStore>().snapshot();
-    match &snap.current {
-        Some(item) => friends_meta_for_item_json(item, snap.current_index, snap.total, snap.unread),
-        None => "null".to_string(),
-    }
-}
-
 fn ensure_host_window(
     app: &AppHandle,
     cfg: &AppConfig,
@@ -467,256 +428,6 @@ fn ensure_host_window(
     Ok(win)
 }
 
-fn friends_meta_for_item_json(item: &DmVideoItem, index: usize, total: usize, unread: usize) -> String {
-    serde_json::json!({
-        "id": item.id,
-        "watched": item.watched,
-        "sender": item.sender,
-        "avatar": item.sender_avatar,
-        "platform": item.platform.id(),
-        "index": index + 1,
-        "total": total,
-        "unread": unread,
-    })
-    .to_string()
-}
-
-fn spawn_friends_slot(
-    app: &AppHandle,
-    host: &Window,
-    slot_idx: usize,
-    item: &DmVideoItem,
-    cfg: &AppConfig,
-    active_panes: &[PaneId],
-    phys_x: i32,
-    phys_w: u32,
-    phys_h: u32,
-    prewarm_hidden: bool,
-) -> Result<Webview, String> {
-    let label = FRIENDS_SLOT_LABELS[slot_idx];
-    close_and_wait(app, label);
-    let profile_dir = webview_profile_dir(app);
-    let _ = fs::create_dir_all(&profile_dir);
-    let friends_store = app.state::<FriendsStore>();
-    let snap = friends_store.snapshot();
-    let url = Url::parse(&item.url).map_err(|e| format!("Invalid DM URL: {e}"))?;
-    let meta = friends_meta_for_item_json(
-        item,
-        snap.current_index,
-        snap.total.max(1),
-        snap.unread,
-    );
-    let start_hidden = prewarm_hidden || !app.state::<SharedState>().should_still_show();
-    let boot = format!(
-        "window.__VIBESCROLL_INIT__ = {{ panePlatform: \"friends\", friendsMode: true, friendsMeta: {}, friendsUnread: {}, visiblePlatforms: {}, activePanes: {}, isAudioOwner: true, aiMode: {}, updateReady: {}, saverMode: {}, multiStream: {}, friendsEnabled: {}, autoScroll: {}, unmuteOnShow: {}, alwaysOpen: {}, volume: {}, playbackRate: {}, accentHex: {:?}, language: {:?}, logoDataUri: {:?}, startHidden: {} }};\n{}",
-        meta,
-        friends_store.badge_count(),
-        switcher_json(cfg),
-        active_panes_json(active_panes),
-        cfg.is_ai_mode(),
-        crate::updates::is_ready(app),
-        cfg.saver_mode,
-        cfg.multi_on(),
-        cfg.friends_on(),
-        cfg.auto_scroll,
-        cfg.unmute_on_show,
-        cfg.always_open,
-        cfg.volume,
-        cfg.playback_rate,
-        cfg.accent_hex(),
-        cfg.language,
-        logo_data_uri(),
-        start_hidden,
-        INJECT_JS
-    );
-
-    let app_for_nav = app.clone();
-    let mut builder = WebviewBuilder::new(label, WebviewUrl::External(url))
-        .data_directory(profile_dir)
-        .background_color(tauri::window::Color(0, 0, 0, 255))
-        .initialization_script(boot)
-        .on_navigation(move |nav_url| {
-            if nav_url.host_str() == Some("vibescroll.internal") {
-                handle_internal_command(&app_for_nav, PaneId::Friends, &nav_url);
-                return false;
-            }
-            true
-        });
-
-    #[cfg(target_os = "windows")]
-    {
-        builder = builder.additional_browser_args(BROWSER_ARGS);
-    }
-
-    let pos = if prewarm_hidden {
-        PhysicalPosition::new(-4000, -4000)
-    } else {
-        PhysicalPosition::new(phys_x, 0)
-    };
-    let wv = host
-        .add_child(builder, pos, PhysicalSize::new(phys_w, phys_h))
-        .map_err(|e| format!("Failed to add child webview {label}: {e}"))?;
-    let _ = wv.set_bounds(Rect {
-        position: pos.into(),
-        size: PhysicalSize::new(phys_w, phys_h).into(),
-    });
-    if prewarm_hidden {
-        let _ = wv.hide();
-    } else {
-        let _ = wv.show();
-    }
-    Ok(wv)
-}
-
-fn ensure_friends_pingpong_webview(
-    app: &AppHandle,
-    host: &Window,
-    cfg: &AppConfig,
-    active_panes: &[PaneId],
-    phys_x: i32,
-    phys_w: u32,
-    phys_h: u32,
-) -> Result<Webview, String> {
-    let friends_store = app.state::<FriendsStore>();
-    let bounds = Rect {
-        position: PhysicalPosition::new(phys_x, 0).into(),
-        size: PhysicalSize::new(phys_w, phys_h).into(),
-    };
-
-    let Some(cur_item) = friends_store.current_item() else {
-        // All caught up: tear down both video slots to free RAM and show local friends-done.html
-        close_and_wait(app, FRIENDS_SLOT_LABELS[0]);
-        close_and_wait(app, FRIENDS_SLOT_LABELS[1]);
-        {
-            let mut slots = friends_slots().lock().unwrap_or_else(|e| e.into_inner());
-            slots.active_slot = 0;
-            slots.slot_urls = [None, None];
-        }
-        let done_label = pane_label(PaneId::Friends);
-        if let Some(existing) = app.get_webview(done_label) {
-            let _ = existing.show();
-            let _ = existing.set_bounds(bounds);
-            return Ok(existing);
-        }
-        let profile_dir = webview_profile_dir(app);
-        let _ = fs::create_dir_all(&profile_dir);
-        let app_for_nav = app.clone();
-        let mut builder = WebviewBuilder::new(done_label, WebviewUrl::App("friends-done.html".into()))
-            .data_directory(profile_dir)
-            .background_color(tauri::window::Color(0, 0, 0, 255))
-            .on_navigation(move |nav_url| {
-                if nav_url.host_str() == Some("vibescroll.internal") {
-                    handle_internal_command(&app_for_nav, PaneId::Friends, &nav_url);
-                    return false;
-                }
-                true
-            });
-        #[cfg(target_os = "windows")]
-        {
-            builder = builder.additional_browser_args(BROWSER_ARGS);
-        }
-        let wv = host
-            .add_child(
-                builder,
-                PhysicalPosition::new(phys_x, 0),
-                PhysicalSize::new(phys_w, phys_h),
-            )
-            .map_err(|e| format!("Failed to add friends-done webview: {e}"))?;
-        let _ = wv.set_bounds(bounds);
-        return Ok(wv);
-    };
-
-    // Close completion screen if it was up
-    close_and_wait(app, pane_label(PaneId::Friends));
-
-    let (hit_slot, cur_active) = {
-        let slots = friends_slots().lock().unwrap_or_else(|e| e.into_inner());
-        let hit = (0..2).find(|&i| {
-            slots.slot_urls[i].as_deref() == Some(cur_item.url.as_str())
-                && app.get_webview(FRIENDS_SLOT_LABELS[i]).is_some()
-        });
-        (hit, slots.active_slot)
-    };
-
-    let active_idx = if let Some(slot_i) = hit_slot {
-        let other = 1 - slot_i;
-        if let Some(prev_wv) = app.get_webview(FRIENDS_SLOT_LABELS[other]) {
-            let _ = prev_wv.eval("window.__VIBESCROLL__?.pauseAndMute();");
-            let _ = prev_wv.hide();
-            let _ = prev_wv.set_bounds(Rect {
-                position: PhysicalPosition::new(-4000, -4000).into(),
-                size: PhysicalSize::new(1, 1).into(),
-            });
-        }
-        let active_wv = app.get_webview(FRIENDS_SLOT_LABELS[slot_i]).unwrap();
-        let _ = active_wv.set_bounds(bounds);
-        let _ = active_wv.show();
-        {
-            let mut slots = friends_slots().lock().unwrap_or_else(|e| e.into_inner());
-            slots.active_slot = slot_i;
-        }
-        slot_i
-    } else {
-        let target_i = cur_active;
-        let _ = spawn_friends_slot(
-            app,
-            host,
-            target_i,
-            &cur_item,
-            cfg,
-            active_panes,
-            phys_x,
-            phys_w,
-            phys_h,
-            false,
-        )?;
-        {
-            let mut slots = friends_slots().lock().unwrap_or_else(|e| e.into_inner());
-            slots.active_slot = target_i;
-            slots.slot_urls[target_i] = Some(cur_item.url.clone());
-        }
-        target_i
-    };
-
-    // Pre-warm the next video silently in the opposite slot so scrolling / clicking Watched swaps in 0ms
-    let other_idx = 1 - active_idx;
-    if let Some(next_item) = friends_store.peek_next_item() {
-        if next_item.url != cur_item.url {
-            let already_ready = {
-                let slots = friends_slots().lock().unwrap_or_else(|e| e.into_inner());
-                slots.slot_urls[other_idx].as_deref() == Some(next_item.url.as_str())
-                    && app.get_webview(FRIENDS_SLOT_LABELS[other_idx]).is_some()
-            };
-            if !already_ready {
-                if spawn_friends_slot(
-                    app,
-                    host,
-                    other_idx,
-                    &next_item,
-                    cfg,
-                    active_panes,
-                    phys_x,
-                    phys_w,
-                    phys_h,
-                    true,
-                )
-                .is_ok()
-                {
-                    let mut slots = friends_slots().lock().unwrap_or_else(|e| e.into_inner());
-                    slots.slot_urls[other_idx] = Some(next_item.url);
-                }
-            }
-        }
-    } else {
-        close_and_wait(app, FRIENDS_SLOT_LABELS[other_idx]);
-        let mut slots = friends_slots().lock().unwrap_or_else(|e| e.into_inner());
-        slots.slot_urls[other_idx] = None;
-    }
-
-    app.get_webview(FRIENDS_SLOT_LABELS[active_idx])
-        .ok_or_else(|| "Active friends webview missing".to_string())
-}
-
 fn ensure_pane_webview(
     app: &AppHandle,
     host: &Window,
@@ -727,10 +438,6 @@ fn ensure_pane_webview(
     phys_w: u32,
     phys_h: u32,
 ) -> Result<Webview, String> {
-    if pane == PaneId::Friends {
-        return ensure_friends_pingpong_webview(app, host, cfg, active_panes, phys_x, phys_w, phys_h);
-    }
-
     let label = pane_label(pane);
     let bounds = Rect {
         position: PhysicalPosition::new(phys_x, 0).into(),
@@ -752,10 +459,13 @@ fn ensure_pane_webview(
     let friends_store = app.state::<FriendsStore>();
     let unread = friends_store.badge_count();
     let platform = pane.as_platform().unwrap_or(Platform::Instagram);
-    let url = Url::parse(platform.feed_url()).map_err(|e| format!("Invalid URL: {e}"))?;
+    let is_friends = pane == PaneId::Friends;
+    let feed = if is_friends { FRIENDS_PLAYER_URL } else { platform.feed_url() };
+    let url = Url::parse(feed).map_err(|e| format!("Invalid URL: {e}"))?;
     let boot = format!(
-        "window.__VIBESCROLL_INIT__ = {{ panePlatform: {:?}, friendsMode: false, friendsMeta: null, friendsUnread: {}, visiblePlatforms: {}, activePanes: {}, isAudioOwner: true, aiMode: {}, updateReady: {}, saverMode: {}, multiStream: {}, friendsEnabled: {}, autoScroll: {}, unmuteOnShow: {}, alwaysOpen: {}, volume: {}, playbackRate: {}, accentHex: {:?}, language: {:?}, logoDataUri: {:?}, startHidden: {} }};\n{}",
-        platform.id(),
+        "window.__VIBESCROLL_INIT__ = {{ panePlatform: {:?}, friendsMode: {}, friendsUnread: {}, visiblePlatforms: {}, activePanes: {}, isAudioOwner: true, aiMode: {}, updateReady: {}, saverMode: {}, multiStream: {}, friendsEnabled: {}, autoScroll: {}, unmuteOnShow: {}, alwaysOpen: {}, volume: {}, playbackRate: {}, accentHex: {:?}, language: {:?}, logoDataUri: {:?}, startHidden: {} }};\n{}",
+        if is_friends { "friends" } else { platform.id() },
+        is_friends,
         unread,
         switcher_json(cfg),
         active_panes_json(active_panes),
@@ -840,10 +550,8 @@ pub(crate) fn handle_internal_command(app: &AppHandle, source_pane: PaneId, nav_
                 reload_pane(&handle, source_pane);
             }
             "/trim-memory" => {
-                if shared.get_config().saver_mode {
-                    if let Some(wv) = get_pane_webview(&handle, source_pane) {
-                        collect_garbage(&wv);
-                    }
+                if let Some(wv) = get_pane_webview(&handle, source_pane) {
+                    collect_garbage(&wv);
                 }
             }
             "/quit" => {
@@ -915,24 +623,36 @@ pub(crate) fn handle_internal_command(app: &AppHandle, source_pane: PaneId, nav_
                     crate::friends_sync::on_watch_report(&handle, p, ok, q_param("note").unwrap_or_default(), &ids);
                 }
             }
-            "/friends-next" => {
-                let store = handle.state::<FriendsStore>();
-                store.step_next();
-                reload_friends_pane_async(&handle);
-            }
-            "/friends-prev" => {
-                let store = handle.state::<FriendsStore>();
-                store.step_prev();
-                reload_friends_pane_async(&handle);
-            }
-            "/friends-mark-watched" => {
-                let store = handle.state::<FriendsStore>();
-                if let Some(it) = store.current_item() {
-                    store.mark_watched(&it.id);
-                }
-                store.step_next();
+            // The player page has loaded and needs its list
+            "/friends-ready" => {
                 broadcast_flags_to_all(&handle);
-                reload_friends_pane_async(&handle);
+                load_media_async(&handle);
+            }
+            "/friends-at" => {
+                handle.state::<FriendsStore>().set_current(&q_param("id").unwrap_or_default());
+                load_media_async(&handle);
+            }
+            "/friends-end" => {
+                handle.state::<FriendsStore>().finish_visit();
+                broadcast_flags_to_all(&handle);
+                load_media_async(&handle);
+            }
+            "/friends-broken" => {
+                handle.state::<FriendsStore>().drop_media(&q_param("id").unwrap_or_default());
+                broadcast_flags_to_all(&handle);
+                load_media_async(&handle);
+            }
+            "/friends-react" => {
+                let (id, emoji) = (q_param("id").unwrap_or_default(), q_param("e").unwrap_or_default());
+                crate::friends_sync::react_async(&handle, id, emoji);
+            }
+            "/dm-react-done" => {
+                handle.state::<FriendsStore>().set_react_result(q_param("ok").as_deref() == Some("1"));
+            }
+            "/dm-media" => {
+                if let (Some(p), Some(data)) = (dm_platform(), q_param("data")) {
+                    crate::friends_sync::on_media(&handle, p, &data);
+                }
             }
             // The video on screen has played long enough
             "/friends-seen" => {
@@ -947,7 +667,8 @@ pub(crate) fn handle_internal_command(app: &AppHandle, source_pane: PaneId, nav_
             "/friends-replay" => {
                 let store = handle.state::<FriendsStore>();
                 store.start_replay_all();
-                reload_friends_pane_async(&handle);
+                broadcast_flags_to_all(&handle);
+                load_media_async(&handle);
             }
             "/claim-audio" => {
                 if let Some(p) = source_pane.as_platform() {
@@ -978,17 +699,17 @@ fn sync_js_flags_on_webview(
         String::new()
     };
     let unread = app.state::<FriendsStore>().badge_count();
-    let fmeta = if pane == PaneId::Friends {
-        friends_meta_json(app)
+    let friends = if pane == PaneId::Friends {
+        app.state::<FriendsStore>().player_json(now_s())
     } else {
         "null".to_string()
     };
     let script = format!(
-        "window.__VIBESCROLL__?.syncState({{ visiblePlatforms: {}, activePanes: {}, friendsUnread: {}, friendsMeta: {}, isAudioOwner: true, aiMode: {}, updateReady: {}, saverMode: {}, multiStream: {}, friendsEnabled: {}, autoScroll: {}, unmuteOnShow: {}, alwaysOpen: {}, {}playbackRate: {}, accentHex: {:?}, language: {:?} }});",
+        "window.__VIBESCROLL__?.syncState({{ visiblePlatforms: {}, activePanes: {}, friendsUnread: {}, friends: {}, isAudioOwner: true, aiMode: {}, updateReady: {}, saverMode: {}, multiStream: {}, friendsEnabled: {}, autoScroll: {}, unmuteOnShow: {}, alwaysOpen: {}, {}playbackRate: {}, accentHex: {:?}, language: {:?} }});",
         switcher_json(cfg),
         active_panes_json(active_panes),
         unread,
-        fmeta,
+        friends,
         cfg.is_ai_mode(),
         crate::updates::is_ready(app),
         cfg.saver_mode,
@@ -1055,27 +776,6 @@ fn reload_pane(app: &AppHandle, pane: PaneId) {
     sync_panes_async(app);
 }
 
-/// Transitions the Friends pane cleanly to the current DM video (using 0ms ping-pong swap when pre-warmed).
-pub fn reload_friends_pane_async(app: &AppHandle) {
-    let handle = app.clone();
-    thread::spawn(move || {
-        let _guard = op_lock().lock().unwrap_or_else(|e| e.into_inner());
-        let shared = handle.state::<SharedState>();
-        let active_panes = shared.get_active_panes();
-        if !active_panes.contains(&PaneId::Friends) {
-            return;
-        }
-        let Some(host) = handle.get_window(OVERLAY_LABEL) else {
-            return;
-        };
-        let cfg = shared.get_config();
-        let pinned_hwnd = shared.get_pinned_hwnd();
-        let visible = shared.is_overlay_visible();
-        let geom = compute_geometry(&handle, &cfg, active_panes.len(), pinned_hwnd);
-        let _ = reconcile_panes_locked(&handle, &host, &cfg, &active_panes, geom, visible, false);
-    });
-}
-
 fn reconcile_panes_locked(
     app: &AppHandle,
     host: &Window,
@@ -1088,13 +788,13 @@ fn reconcile_panes_locked(
     ensure_idle_sweeper(app);
 
     // 1. Park inactive platform panes hidden & muted for instant <45s switching, then evict idle ones to save RAM.
-    //    Close Friends ping-pong slots immediately whenever leaving the Friends tab.
+    //    The Friends player starts fast enough to be closed at once.
     for candidate in PaneId::all() {
         if active_panes.contains(&candidate) {
             continue;
         }
         if candidate == PaneId::Friends {
-            close_all_friends_webviews(app);
+            close_and_wait(app, pane_label(candidate));
         } else if cfg.saver_mode {
             close_and_wait(app, pane_label(candidate));
             parked_map()
@@ -1129,7 +829,7 @@ fn reconcile_panes_locked(
 
     #[cfg(target_os = "windows")]
     {
-        let frameless = cfg.frameless;
+        let (frameless, opacity, click_through) = (cfg.frameless, cfg.opacity, cfg.click_through);
         let host_for_style = host.clone();
         if let Ok(hwnd) = host.hwnd() {
             crate::hotkey::set_overlay_state(true, hwnd.0 as isize);
@@ -1137,6 +837,7 @@ fn reconcile_panes_locked(
         let _ = app.run_on_main_thread(move || {
             if let Ok(hwnd) = host_for_style.hwnd() {
                 crate::win_focus::apply_borderless_dark_chrome(hwnd.0 as isize, frameless);
+                crate::win_focus::set_window_opacity(hwnd.0 as isize, opacity, click_through);
             }
         });
     }
@@ -1245,7 +946,7 @@ pub fn show_overlay_sync(app: &AppHandle, focus: bool) -> Result<(), String> {
     }
     #[cfg(target_os = "windows")]
     {
-        let frameless = cfg.frameless;
+        let (frameless, opacity, click_through) = (cfg.frameless, cfg.opacity, cfg.click_through);
         let host_for_style = host.clone();
         if let Ok(hwnd) = host.hwnd() {
             crate::hotkey::set_overlay_state(true, hwnd.0 as isize);
@@ -1253,6 +954,7 @@ pub fn show_overlay_sync(app: &AppHandle, focus: bool) -> Result<(), String> {
         let _ = app.run_on_main_thread(move || {
             if let Ok(hwnd) = host_for_style.hwnd() {
                 crate::win_focus::apply_borderless_dark_chrome(hwnd.0 as isize, frameless);
+                crate::win_focus::set_window_opacity(hwnd.0 as isize, opacity, click_through);
             }
         });
     }
@@ -1309,12 +1011,6 @@ fn hide_overlay_internal(app: &AppHandle, clear_manual: bool) {
             let _ = wv.eval("window.__VIBESCROLL__?.pauseAndMute();");
             let _ = wv.hide();
             set_low_memory(&wv, true);
-        }
-    }
-    for slot_label in FRIENDS_SLOT_LABELS {
-        if let Some(wv) = app.get_webview(slot_label) {
-            let _ = wv.eval("window.__VIBESCROLL__?.pauseAndMute();");
-            let _ = wv.hide();
         }
     }
     if let Some(host) = app.get_window(OVERLAY_LABEL) {

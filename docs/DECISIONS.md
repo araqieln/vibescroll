@@ -108,3 +108,15 @@
 - **Date:** 2026-12-23
 - **Decision:** Keep Tauri and the desktop sites. Split the 4,900-line page script into parts that are joined unchanged at compile time.
 - **Rationale:** The app itself uses 4 MB; the sites' pages use the rest in any language. Measured signed out in a headless Chromium, two runs each, 15 swipes: desktop YouTube 636 and 589 MB, mobile YouTube 586 and 571 MB. Blocking ads, statistics and thumbnails did not lower memory. About 5 % does not justify writing every like, comment and navigation adapter again.
+
+## ADR-024: Friends Has Its Own Player
+- **Date:** 2026-12-23. Replaces the two alternating site pages for Friends.
+- **Decision:** Friends plays the video files directly on one nearly empty page (`tiktok.com/robots.txt`, because TikTok's video server only answers its own site). Addresses come from Instagram's media request, or from TikTok's normal video page, and are kept until they expire. The original post opens in the same pane for likes and comments. Three emojis put a reaction on the exact message; one click sends once and is never repeated by the app.
+- **Rationale:** A full Instagram or TikTok page per video caused a loading screen on every swipe. TikTok's item request refuses repeated use, so its pages are opened one after the other instead of working around that.
+- **Checked:** With a real account: next video plays about 40 ms after the swipe on both sites, 229 MB in total while in Friends. TikTok chats gave 20 videos where the old reader found none. Reactions were only sent to stand-in pages.
+- **Security:** `pane-friends` no longer has IPC access; `friends-done.html` and its capability are gone.
+
+## ADR-025: TikTok Memory
+- **Date:** 2026-12-23
+- **Decision:** TikTok gets the saver-mode memory cleanup in full mode too, every 10 videos.
+- **Rationale:** 12 swipes take TikTok from about 600 to 700 MB; one cleanup brings it to 534 MB and takes 60 to 80 ms while watching. Taking large sizes off TikTok's quality list was tried and dropped: 716 against 725 MB over three runs each.

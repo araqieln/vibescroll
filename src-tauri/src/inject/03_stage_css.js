@@ -1,4 +1,14 @@
   const STAGE_CSS = `
+    /* Sign-in and consent pages expect a white window behind them and get the corner to themselves */
+    html.vs-gate {
+      background: #fff;
+    }
+    html.vs-gate body {
+      margin-top: 52px !important;
+    }
+    html.vs-gate #vibescroll-hud-host {
+      display: none !important;
+    }
     html.vs-boot-veil, html.vs-boot-veil body {
       background: #0b0b0e !important;
       overflow: hidden !important;

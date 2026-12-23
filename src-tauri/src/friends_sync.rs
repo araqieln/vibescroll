@@ -5,12 +5,14 @@
 //! refreshes Friends, and once for each platform to learn what is already there.
 
 use crate::config::{webview_profile_dir, Platform};
-use crate::friends::{DmBatch, FriendsStore};
+use crate::friends::{DmBatch, FriendsStore, Media};
 use crate::overlay::{
-    broadcast_flags_to_all, close_and_wait, handle_internal_command, op_lock, reload_friends_pane_async, OVERLAY_LABEL,
+    broadcast_flags_to_all, close_and_wait, handle_internal_command, op_lock, OVERLAY_LABEL,
 };
 use crate::state::{PaneId, SharedState};
 use std::collections::HashSet;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, Url, WebviewBuilder, WebviewUrl};
@@ -18,11 +20,18 @@ use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, Url, WebviewBuil
 const COLLECT_LABEL: &str = "friends-collect";
 const CHECK_LABEL: &str = "friends-check";
 const LIVE_LABEL: &str = "friends-live";
+const MEDIA_LABEL: &str = "friends-media";
+const REACT_LABEL: &str = "friends-react";
 const ROWS_JS: &str = include_str!("dm_rows.js");
 const WATCH_JS: &str = include_str!("dm_watch.js");
+const CHAT_JS: &str = include_str!("dm_chat.js");
 const COLLECT_JS: &str = include_str!("dm_collect.js");
+const REACT_JS: &str = include_str!("dm_react.js");
+const MEDIA_JS: &str = include_str!("dm_media.js");
 
 const COLLECT_TIMEOUT: Duration = Duration::from_secs(60);
+const REACT_TIMEOUT: Duration = Duration::from_secs(40);
+const MEDIA_TIMEOUT: Duration = Duration::from_secs(12);
 const CHECK_TIMEOUT: Duration = Duration::from_secs(20);
 /// The live page reports at least once a minute.
 const LIVE_SILENCE_LIMIT: Duration = Duration::from_secs(150);
@@ -30,6 +39,9 @@ const INSTAGRAM_CHECK_EVERY: Duration = Duration::from_secs(300);
 const TIKTOK_CHECK_EVERY: Duration = Duration::from_secs(600);
 const BACKOFF: Duration = Duration::from_secs(30 * 60);
 const WATCH_TICK: Duration = Duration::from_secs(5);
+
+/// Offered by both Instagram and TikTok.
+const REACTIONS: [&str; 3] = ["❤️", "😂", "👍"];
 
 const SOCIAL: [Platform; 2] = [Platform::Instagram, Platform::Tiktok];
 
@@ -46,9 +58,9 @@ fn is_connected(app: &AppHandle, platform: Platform) -> bool {
 }
 
 /// Opens an inbox outside the visible area. Needs the player window, which exists once it was shown.
-fn open_page(app: &AppHandle, label: &str, platform: Platform, script: String) -> bool {
+fn open_page(app: &AppHandle, label: &str, url: &str, script: String) -> bool {
     let _guard = op_lock().lock().unwrap_or_else(|e| e.into_inner());
-    let (Some(host), Ok(url)) = (app.get_window(OVERLAY_LABEL), Url::parse(inbox_url(platform))) else {
+    let (Some(host), Ok(url)) = (app.get_window(OVERLAY_LABEL), Url::parse(url)) else {
         return false;
     };
     close_and_wait(app, label);
@@ -120,6 +132,7 @@ pub fn collect_async(app: &AppHandle, what: Collect) {
             };
             notes.push(format!("{}:{}", platform.id(), collect_platform(&app, platform, &targets, rows)));
         }
+        load_media_async(&app);
         store.end_sync(if notes.is_empty() { "nothing_to_collect".into() } else { notes.join(" ") });
         broadcast_flags_to_all(&app);
     });
@@ -128,8 +141,8 @@ pub fn collect_async(app: &AppHandle, what: Collect) {
 fn collect_platform(app: &AppHandle, platform: Platform, targets: &str, rows: HashSet<String>) -> String {
     let store = app.state::<FriendsStore>();
     store.clear_collect_result();
-    let script = format!("window.__VS_TARGETS__ = {targets};\n{ROWS_JS}\n{COLLECT_JS}");
-    if !open_page(app, COLLECT_LABEL, platform, script) {
+    let script = format!("window.__VS_TARGETS__ = {targets};\n{ROWS_JS}\n{CHAT_JS}\n{COLLECT_JS}");
+    if !open_page(app, COLLECT_LABEL, inbox_url(platform), script) {
         return "page_failed".into();
     }
     let result = wait_for(COLLECT_TIMEOUT, || store.collect_result());
@@ -161,13 +174,143 @@ pub fn on_batch(app: &AppHandle, platform: Platform, data: &str) {
         }
     }
     let store = app.state::<FriendsStore>();
-    let nothing_shown = store.current_item().is_none();
-    let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
-    let added = store.ingest_batch(platform, batch, now);
+    store.ingest_batch(platform, batch, now_ms());
     broadcast_flags_to_all(app);
-    if added > 0 && nothing_shown {
-        reload_friends_pane_async(app);
+}
+
+fn now_ms() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
+}
+
+pub fn now_s() -> u64 {
+    now_ms() / 1000
+}
+
+/// Gets the direct video addresses for what the Friends player shows next.
+pub fn load_media_async(app: &AppHandle) {
+    static RUNNING: AtomicBool = AtomicBool::new(false);
+    if RUNNING.swap(true, Ordering::SeqCst) {
+        return;
     }
+    let app = app.clone();
+    thread::spawn(move || {
+        let store = app.state::<FriendsStore>();
+        loop {
+            let missing = store.take_missing_media(now_s());
+            if missing.is_empty() {
+                break;
+            }
+            for platform in SOCIAL {
+                let ids: Vec<&str> = missing
+                    .iter()
+                    .filter(|(p, _)| *p == platform)
+                    .filter_map(|(_, id)| id.split_once(':').map(|(_, raw)| raw))
+                    .collect();
+                match platform {
+                    _ if ids.is_empty() => {}
+                    Platform::Tiktok => load_tiktok_media(&app, &ids),
+                    _ => load_instagram_media(&app, &ids),
+                }
+            }
+            close_page(&app, MEDIA_LABEL);
+        }
+        RUNNING.store(false, Ordering::SeqCst);
+    });
+}
+
+/// Instagram answers all at once, in a fraction of a second each.
+fn load_instagram_media(app: &AppHandle, ids: &[&str]) {
+    let store = app.state::<FriendsStore>();
+    store.clear_media_answers();
+    let script = format!("window.__VS_IDS__ = {};\n{MEDIA_JS}", serde_json::to_string(ids).unwrap_or_default());
+    if open_page(app, MEDIA_LABEL, "https://www.instagram.com/robots.txt", script) {
+        wait_for(MEDIA_TIMEOUT, || store.has_media_answer(ids[0]).then_some(()));
+    }
+}
+
+/// TikTok needs one page per video, about a second each.
+fn load_tiktok_media(app: &AppHandle, ids: &[&str]) {
+    let store = app.state::<FriendsStore>();
+    store.clear_media_answers();
+    for (i, id) in ids.iter().enumerate() {
+        let url = format!("https://www.tiktok.com/@_/video/{id}");
+        let opened = if i == 0 {
+            open_page(app, MEDIA_LABEL, &url, MEDIA_JS.to_string())
+        } else {
+            match (app.get_webview(MEDIA_LABEL), Url::parse(&url)) {
+                (Some(page), Ok(url)) => page.navigate(url).is_ok(),
+                _ => false,
+            }
+        };
+        if !opened {
+            return;
+        }
+        wait_for(MEDIA_TIMEOUT, || store.has_media_answer(id).then_some(()));
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct MediaReport {
+    id: String,
+    state: String,
+    #[serde(flatten)]
+    media: Media,
+}
+
+/// `dm-media`: addresses of videos; `state` is `ok`, `gone` or `failed`. The page repeats itself.
+pub fn on_media(app: &AppHandle, platform: Platform, data: &str) {
+    let store = app.state::<FriendsStore>();
+    let mut changed = false;
+    for report in serde_json::from_str::<Vec<MediaReport>>(data).unwrap_or_default() {
+        if !store.add_media_answer(&report.id) {
+            continue;
+        }
+        let id = format!("{}:{}", platform.id(), report.id);
+        match report.state.as_str() {
+            "ok" if report.media.src.starts_with("https://") => store.set_media(&id, report.media),
+            "gone" => store.set_unavailable(&id),
+            _ => continue,
+        }
+        changed = true;
+    }
+    if changed {
+        broadcast_flags_to_all(app);
+    }
+}
+
+/// Sends an emoji to the message that holds the video. Only ever called from a click in the player.
+pub fn react_async(app: &AppHandle, id: String, emoji: String) {
+    if !REACTIONS.contains(&emoji.as_str()) {
+        return;
+    }
+    let app = app.clone();
+    thread::spawn(move || {
+        static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+        let store = app.state::<FriendsStore>();
+        let Some(item) = store.begin_reaction(&id, &emoji) else {
+            return;
+        };
+        broadcast_flags_to_all(&app);
+        let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+        let raw_id = id.split_once(':').map_or("", |(_, raw)| raw);
+        let target = serde_json::json!({ "id": raw_id, "thread": item.thread, "emoji": emoji });
+        let is_thread_number = !item.thread.is_empty() && item.thread.bytes().all(|b| b.is_ascii_digit());
+        let url = if item.platform == Platform::Instagram && is_thread_number {
+            format!("https://www.instagram.com/direct/t/{}/", item.thread)
+        } else {
+            inbox_url(item.platform).to_string()
+        };
+        store.clear_react_result();
+        let script = format!("window.__VS_REACT__ = {target};\n{ROWS_JS}\n{CHAT_JS}\n{REACT_JS}");
+        let result = if open_page(&app, REACT_LABEL, &url, script) {
+            wait_for(REACT_TIMEOUT, || store.react_result())
+        } else {
+            None
+        };
+        close_page(&app, REACT_LABEL);
+        store.end_reaction(&id, &emoji, result == Some(true));
+        broadcast_flags_to_all(&app);
+    });
 }
 
 /// `dm-watch-done`: a reading of the inbox list.
@@ -189,7 +332,7 @@ fn watch_script(live: bool) -> String {
 pub fn check_once(app: &AppHandle, platform: Platform) -> bool {
     let store = app.state::<FriendsStore>();
     store.take_watch_result(platform);
-    let opened = open_page(app, CHECK_LABEL, platform, watch_script(false));
+    let opened = open_page(app, CHECK_LABEL, inbox_url(platform), watch_script(false));
     let result = if opened { wait_for(CHECK_TIMEOUT, || store.take_watch_result(platform)) } else { None };
     close_page(app, CHECK_LABEL);
     result.is_some_and(|(ok, _)| ok)
@@ -258,7 +401,7 @@ pub fn start_watch(app: &AppHandle) {
             } else if live && instagram.due() {
                 store.take_watch_result(Platform::Instagram);
                 live_heard = Instant::now();
-                if !open_page(&app, LIVE_LABEL, Platform::Instagram, watch_script(true)) {
+                if !open_page(&app, LIVE_LABEL, inbox_url(Platform::Instagram), watch_script(true)) {
                     instagram.done(false, WATCH_TICK);
                 }
             } else if !live && instagram.due() && is_connected(&app, Platform::Instagram) {

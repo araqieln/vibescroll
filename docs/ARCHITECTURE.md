@@ -22,8 +22,7 @@ User / Global Boss-Key (Win32 RegisterHotKey) / Optional AI Harness Hooks
 │     │    ├─ child webview: pane-instagram (warm-parked, 45s idle evict)│
 │     │    ├─ child webview: pane-tiktok    (warm-parked, 45s idle evict)│
 │     │    ├─ child webview: pane-youtube   (warm-parked, 45s idle evict)│
-│     │    └─ child webview: pane-friends-a / b (2-slot ping-pong DM)    │
-│     │                     + pane-friends (local friends-done.html)     │
+│     │    └─ child webview: pane-friends (own light player, no site)    │
 │     │    • All panes share one WebView2 data_directory & BROWSER_ARGS  │
 │     │    • Injected Trusted-Types-safe JS bridge (inject/*.js):        │
 │     │      full-bleed video stage, center Play/Pause FX, perceptual    │
@@ -60,11 +59,11 @@ User / Global Boss-Key (Win32 RegisterHotKey) / Optional AI Harness Hooks
 - `src-tauri/windows/installer-hooks.nsh` — Installer steps: offer to connect AI tools, remove the connections on uninstall.
 - `src-tauri/src/bubble.rs` — Native layered window for the floating mascot (drag, edge snap, unread dot). Not a webview, so it costs no renderer process.
 - `src-tauri/src/gamepad.rs` — XInput + `winmm` polling thread for one assigned button; idle unless enabled and the player is visible.
-- `src-tauri/src/friends_sync.rs` — Off-screen inbox pages: the live list, the periodic checks and the collector. Runs `dm_rows.js` (reads list rows), `dm_watch.js` (badge, never opens a conversation) and `dm_collect.js` (opens the noticed conversations and reports their videos).
+- `src-tauri/src/friends_sync.rs` — Off-screen pages for Friends: the live Instagram list, periodic checks, collecting videos, fetching their direct addresses and sending a reaction. Scripts: `dm_rows.js` (list rows), `dm_watch.js` (badge, never opens a conversation), `dm_chat.js` (reads an open conversation), `dm_collect.js`, `dm_media.js`, `dm_react.js`.
 - `src-tauri/src/friends.rs` — Decides which DM videos are new, watched or history, holds the queue of the current visit and the badge count, saves all of it in `friends.json`.
 - `src-tauri/src/hotkey.rs` — Dedicated Win32 `RegisterHotKey` worker thread with dynamic rebinding plus optional on-demand `WH_MOUSE_LL` Game Mode wheel controller.
 - `src-tauri/src/server.rs` — Hardened loopback `tiny_http` server (`/busy`, `/idle`, `/status`, `/friends/status`, `/friends/refresh`) + duplicate-launch forwarding.
 - `src-tauri/src/state.rs` — Single `wants_overlay` authority, atomic `mutate_config`, multi-pane coordinator (`PaneId`), `boss_hidden` toggle, and Free/AI watchdog.
 - `src-tauri/src/win_focus.rs` — Pure Win32 FFI for borderless dark chrome (`WS_POPUP`, zero white edge), harness detection, Alt+Tab filtering, focus-safe `SetWindowPos(HWND_TOPMOST, SWP_NOACTIVATE)`, and D3D exclusive fullscreen detection.
-- `src-tauri/src/overlay.rs` — Multi-pane host `Window` + `Window::add_child` WebView coordinator, 2-slot ping-pong Friends pre-warming, 45s idle sweeper for parked panes, login window with `cookies_for_url()` auto-detection, and `vibescroll.internal` bridge.
+- `src-tauri/src/overlay.rs` — Multi-pane host `Window` + `Window::add_child` WebView coordinator, 45s idle sweeper for parked panes, login window with `cookies_for_url()` auto-detection, and `vibescroll.internal` bridge.
 - `src-tauri/src/inject/*.js` — One page script split into 17 parts, joined at compile time in file-name order and sharing one scope: Trusted-Types-safe Shadow DOM HUD, frosted splash curtain, center Play/Pause burst FX, perceptual audio curve, dynamic top switcher with hover `+`/`−` split-stream buttons, sender avatar + platform badge + `✓ Watched` pill, full-width bottom-sheet comments drawer, and platform adapters for Instagram, TikTok, and YouTube Shorts.

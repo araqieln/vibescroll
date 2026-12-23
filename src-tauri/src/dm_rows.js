@@ -33,7 +33,7 @@
 
   window.__vsRows = () => {
     if (location.hostname.endsWith('tiktok.com')) {
-      const known = [...document.querySelectorAll('[data-e2e="chat-list-item"], [class*="DivItemWrapper"]')];
+      const known = [...document.querySelectorAll('[data-e2e="dm-new-conversation-item"], [data-e2e="chat-list-item"]')];
       return known.length ? known : rowsAroundAvatars([30, 68], [150, 420], 260, 80);
     }
     const links = [...document.querySelectorAll('a[href*="/direct/t/"]')].filter((a) => {
@@ -44,9 +44,11 @@
   };
 
   window.__vsReadRow = (row) => {
-    const leaves = [...row.querySelectorAll('span, div, p')]
+    let leaves = [...row.querySelectorAll('span, div, p')]
       .filter((el) => !el.children.length && el.textContent.trim())
       .map((el) => ({ text: el.textContent.trim(), bold: Number(getComputedStyle(el).fontWeight) >= 600 }));
+    // TikTok ends a row with its time, which changes on its own ("Yesterday", "22.12.2026")
+    if (location.hostname.endsWith('tiktok.com') && leaves.length > 2) leaves = leaves.slice(0, -1);
     const marked = leaves.some((l) => UNREAD.test(l.text));
     const [title, ...rest] = leaves.filter((l) => !UNREAD.test(l.text) && !TIME.test(l.text));
     const preview = rest.map((l) => l.text).join(' ');

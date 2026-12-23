@@ -169,12 +169,14 @@
     return indexed.map((item) => item.v);
   }
 
-  // Saver mode: once some videos have piled up, free their memory while the user is watching, not scrolling
+  // Once some videos have piled up, free their memory while the user is watching, not scrolling.
+  // Saver mode everywhere; TikTok always, because it piles up the most
   function scheduleTrim() {
-    if (!state.saverMode) return;
+    const every = state.saverMode ? 6 : hostKind() === 'tt' ? 10 : 0;
+    if (!every) return;
     state.videosSinceTrim++;
     clearTimeout(state.trimTimer);
-    if (state.videosSinceTrim < 6) return;
+    if (state.videosSinceTrim < every) return;
     state.trimTimer = setTimeout(() => {
       state.videosSinceTrim = 0;
       window.location.href = 'https://vibescroll.internal/trim-memory';
@@ -204,13 +206,7 @@
     }
 
     if (state.friendsMode) {
-      state.navigating = true;
-      setLoadingIndicator(true);
-      pauseAndMute();
-      window.location.href =
-        state.pendingDirection >= 0
-          ? 'https://vibescroll.internal/friends-next'
-          : 'https://vibescroll.internal/friends-prev';
+      navigateFriends(state.pendingDirection);
       return;
     }
 
@@ -339,7 +335,7 @@
       if (
         ev.isTrusted &&
         !isAuthOrGatePage() &&
-        state.stageVideo &&
+        (state.stageVideo || state.friendsEnded) &&
         !hasOpenSiteDialog() &&
         (ev.key === 'ArrowDown' || ev.key === 'ArrowUp')
       ) {
@@ -355,7 +351,7 @@
   document.addEventListener(
     'wheel',
     (ev) => {
-      if (isAuthOrGatePage() || !state.stageVideo || hasOpenSiteDialog()) return;
+      if (isAuthOrGatePage() || !(state.stageVideo || state.friendsEnded) || hasOpenSiteDialog()) return;
       // Block native site wheel handlers completely so a single notch never double-skips
       ev.preventDefault();
       ev.stopPropagation();

@@ -5,7 +5,7 @@
       stripVideoClasses(prevVideo);
       try {
         prevVideo.pause();
-        prevVideo.preload = 'none';
+        if (hostKind() !== 'fr') prevVideo.preload = 'none';
       } catch (_) {}
     }
     if (nextVideo && nextVideo === state.stageVideo) {
@@ -140,7 +140,7 @@
       dismissSplash(true);
       return;
     }
-    if (state.animating) return;
+    if (state.animating || isFriendsPlayer()) return;
     if (
       state.stageVideo &&
       state.stageVideo.isConnected &&

@@ -24,6 +24,9 @@ mod imp {
 
     const GWL_STYLE: i32 = -16;
     const GWL_EXSTYLE: i32 = -20;
+    const WS_EX_LAYERED: isize = 0x0008_0000;
+    const WS_EX_TRANSPARENT: isize = 0x0000_0020;
+    const LWA_ALPHA: u32 = 2;
     const WS_EX_TOOLWINDOW: isize = 0x0000_0080;
     const WS_EX_CLIENTEDGE: isize = 0x0000_0200;
     const WS_EX_WINDOWEDGE: isize = 0x0000_0100;
@@ -107,6 +110,7 @@ mod imp {
     extern "system" {
         fn SetClassLongPtrW(hwnd: isize, n_index: i32, dw_new_long: isize) -> isize;
         fn SetWindowLongPtrW(hwnd: isize, n_index: i32, dw_new_long: isize) -> isize;
+        fn SetLayeredWindowAttributes(hwnd: isize, key: u32, alpha: u8, flags: u32) -> i32;
     }
 
     #[link(name = "kernel32")]
@@ -437,6 +441,26 @@ mod imp {
     /// Eliminates white Win32 non-client border & host background bleed around frameless overlay.
     /// When `frameless` is true, strips WS_CAPTION/WS_BORDER/WS_THICKFRAME so WindowRect == ClientRect
     /// (zero 7px Win32 non-client margin) while keeping Windows 11 rounded corners and no resize handles.
+    /// See-through player and clicks that reach the window behind it. Solid windows are not layered at all.
+    pub fn set_window_opacity(hwnd: isize, percent: u8, click_through: bool) {
+        unsafe {
+            let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+            let mut wanted = ex & !(WS_EX_LAYERED | WS_EX_TRANSPARENT);
+            if percent < 100 || click_through {
+                wanted |= WS_EX_LAYERED;
+            }
+            if click_through {
+                wanted |= WS_EX_TRANSPARENT;
+            }
+            if wanted != ex {
+                SetWindowLongPtrW(hwnd, GWL_EXSTYLE, wanted);
+            }
+            if wanted & WS_EX_LAYERED != 0 {
+                SetLayeredWindowAttributes(hwnd, 0, (u32::from(percent) * 255 / 100) as u8, LWA_ALPHA);
+            }
+        }
+    }
+
     pub fn apply_borderless_dark_chrome(hwnd: isize, frameless: bool) {
         if hwnd == 0 {
             return;
@@ -541,4 +565,4 @@ pub use imp::{
     reassert_topmost_noactivate, window_process_name, window_rect,
 };
 #[cfg(target_os = "windows")]
-pub use imp::{animate_window_rect, set_window_rect};
+pub use imp::{animate_window_rect, set_window_opacity, set_window_rect};

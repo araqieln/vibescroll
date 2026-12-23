@@ -154,6 +154,7 @@
   }
 
   function getActiveReelUrl() {
+    if (hostKind() === 'fr') return friendsItem()?.url || '';
     if (hostKind() === 'yt') {
       return location.href.split('?')[0];
     }

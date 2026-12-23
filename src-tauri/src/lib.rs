@@ -12,13 +12,13 @@ mod updates;
 mod win_focus;
 
 use config::{load_config, AppConfig, AppMode, Platform};
-use friends::{FriendsSnapshot, FriendsStore};
+use friends::FriendsStore;
 use overlay::{
-    hide_overlay_sync, next_video_async, open_login_window_async, reload_friends_pane_async,
+    hide_overlay_sync, next_video_async, open_login_window_async,
     sync_panes_async,
 };
 use server::spawn_hook_server;
-use state::{PaneId, SharedState, StatusSnapshot};
+use state::{SharedState, StatusSnapshot};
 use std::thread;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -318,49 +318,8 @@ async fn quit(app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-async fn minimize_player(app: AppHandle, state: State<'_, SharedState>) -> Result<(), String> {
-    let shared = state.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || shared.minimize_to_bubble(&app))
-        .await
-        .map_err(|e| e.to_string())
-}
-
-#[tauri::command]
 async fn next_video(app: AppHandle) -> Result<(), String> {
     next_video_async(&app);
-    Ok(())
-}
-
-#[tauri::command]
-async fn get_friends_status(store: State<'_, FriendsStore>) -> Result<FriendsSnapshot, String> {
-    Ok(store.snapshot())
-}
-
-#[tauri::command]
-async fn refresh_friends_feed(app: AppHandle) -> Result<(), String> {
-    friends_sync::collect_async(&app, friends_sync::Collect::Latest);
-    Ok(())
-}
-
-#[tauri::command]
-async fn friends_replay_all(
-    app: AppHandle,
-    store: State<'_, FriendsStore>,
-) -> Result<(), String> {
-    store.start_replay_all();
-    reload_friends_pane_async(&app);
-    Ok(())
-}
-
-#[tauri::command]
-async fn friends_switch_platform(
-    app: AppHandle,
-    state: State<'_, SharedState>,
-    platform: String,
-) -> Result<(), String> {
-    if let Some(pane) = PaneId::from_id(&platform) {
-        state.switch_to_single_pane(&app, pane);
-    }
     Ok(())
 }
 
@@ -541,12 +500,7 @@ pub fn run() {
             install_update,
             ai_tools_status,
             set_ai_tool,
-            minimize_player,
             quit,
-            get_friends_status,
-            refresh_friends_feed,
-            friends_replay_all,
-            friends_switch_platform,
         ])
         .build(tauri::generate_context!())
         .expect("error while building VibeScroll")

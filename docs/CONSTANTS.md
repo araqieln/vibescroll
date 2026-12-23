@@ -27,6 +27,11 @@
 | `INSTAGRAM_CHECK_EVERY` / `TIKTOK_CHECK_EVERY` | `300` / `600` s | List checks (Instagram only when `friends_live` is off); `30` min after 3 misses |
 | `COLLECT_TIMEOUT` | `60` s | Upper limit; the collector normally reports when it is done |
 | watched after | `3` s or half the video | Friends videos |
+| `MEDIA_AHEAD` | `8` | Friends videos whose direct address is fetched ahead; the player preloads 2 ahead and 1 behind |
+| `REACTIONS` | ❤️ 😂 👍 | Offered by both Instagram and TikTok (`friends_sync.rs` and `13_friends.js`) |
+| `opacity` / `click_through` | `100` % / `false` | See-through player (`30..=100`); clicks reach the window behind |
+| `IDLE_ALPHA` | `165` of 255 | Bubble without the mouse on it |
+| memory cleanup | `6` / `10` videos | Saver mode on every site / TikTok in full mode, 2.5 s after the last swipe |
 | `CHECK_EVERY` | `24` h | Update check on GitHub, first one `30` s after start; installed copies only |
 | `HOOK_CLIENT_TIMEOUT_MS` | `250` | Max wait in `hooks/vibescroll-hook.py` before failing open / auto-launching |
 

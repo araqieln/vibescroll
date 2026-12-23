@@ -1,4 +1,5 @@
   function hostKind() {
+    if (isFriendsPlayer()) return 'fr';
     const h = location.hostname.toLowerCase();
     if (h.includes('instagram.com')) return 'ig';
     if (h.includes('tiktok.com')) return 'tt';

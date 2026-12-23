@@ -425,6 +425,13 @@
             svgEl('polygon', { points: '22 2 15 22 11 13 2 9 22 2' }),
           ]),
         ]),
+        domEl('button', { id: 'postBtn', type: 'button' }, [
+          icon(null, [
+            svgEl('path', {
+              d: 'M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z',
+            }),
+          ]),
+        ]),
         domEl('button', {
           id: 'speedBtn',
           type: 'button',
@@ -495,6 +502,7 @@
     const shareDmBtn = shadow.getElementById('shareDmBtn');
     const shareDmLabel = shadow.getElementById('shareDmLabel');
     const speedBtn = shadow.getElementById('speedBtn');
+    const postBtn = shadow.getElementById('postBtn');
     const refreshBtn = shadow.getElementById('refreshBtn');
     const autoBtn = menuRoot.getElementById('autoBtn');
     const lockBtn = menuRoot.getElementById('lockBtn');
@@ -525,6 +533,7 @@
       shareDmBtn,
       shareDmLabel,
       speedBtn,
+      postBtn,
       refreshBtn,
       autoBtn,
       lockBtn,
@@ -696,6 +705,11 @@
         setTimeout(syncDialogVisibility, 240);
         setTimeout(syncDialogVisibility, 500);
       }
+    });
+
+    postBtn.addEventListener('click', (ev) => {
+      stop(ev);
+      openFriendsPost();
     });
 
     speedBtn.addEventListener('click', (ev) => {

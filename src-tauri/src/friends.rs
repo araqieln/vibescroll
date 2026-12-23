@@ -21,6 +21,46 @@ pub struct DmVideoItem {
     pub timestamp: u64,
     #[serde(default)]
     pub watched: bool,
+    /// Conversation it came from: Instagram's thread number or a hash of the TikTok chat name.
+    #[serde(default)]
+    pub thread: String,
+    #[serde(default)]
+    pub media: Option<Media>,
+    /// Emoji the user already sent for it.
+    #[serde(default)]
+    pub reaction: String,
+}
+
+/// Direct address of the video file, so the player needs no Instagram or TikTok page.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Media {
+    pub src: String,
+    pub poster: String,
+    /// Unix seconds; the sites sign these addresses for hours or days.
+    pub expires: u64,
+}
+
+impl DmVideoItem {
+    fn is_playable(&self, now_s: u64) -> bool {
+        self.media.as_ref().is_some_and(|m| m.expires > now_s + MEDIA_MARGIN_S)
+    }
+}
+
+/// One entry of the player page's list.
+#[derive(Debug, Serialize)]
+struct PlayerItem<'a> {
+    id: &'a str,
+    platform: &'static str,
+    sender: &'a str,
+    avatar: &'a str,
+    url: &'a str,
+    src: &'a str,
+    poster: &'a str,
+    watched: bool,
+    reaction: &'a str,
+    /// `sending` or `failed` while the reaction is not confirmed.
+    reaction_state: &'a str,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -63,6 +103,8 @@ pub struct DmBatchItem {
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 struct Persisted {
+    /// 1: up to the first test build, whose TikTok reader opened chats without finding their videos.
+    schema: u8,
     items: HashMap<String, DmVideoItem>,
     /// Conversations read at least once: an unknown video there is new, not old history.
     threads: HashSet<String>,
@@ -82,14 +124,22 @@ struct InnerFriends {
     queue_ids: Vec<String>,
     /// Equals `queue_ids.len()` when the user is past the last video.
     cursor: usize,
+    /// Counts up whenever the list starts over, so the player knows when to jump.
+    visit: u64,
     syncing: bool,
     last_sync_note: String,
     collect_result: Option<(bool, String)>,
     /// Per platform: outcome of the latest list reading.
     watch_result: HashMap<String, (bool, String)>,
+    media_answers: HashSet<String>,
+    react_result: Option<bool>,
     last_watch_note: String,
     /// Per platform: inbox rows with a video that has not been collected yet (hashes from dm_rows.js).
     waiting: HashMap<String, HashSet<String>>,
+    /// Video id to `sending` or `failed`.
+    reacting: HashMap<String, &'static str>,
+    /// When an address was last requested, so a broken video is not asked for in a loop.
+    asked: HashMap<String, u64>,
 }
 
 #[derive(Clone)]
@@ -99,6 +149,10 @@ pub struct FriendsStore {
 
 const MAX_QUEUE_ITEMS: usize = 50;
 const MAX_SAVED_ITEMS: usize = 200;
+/// Addresses are fetched this many videos ahead.
+const MEDIA_AHEAD: usize = 8;
+const MEDIA_MARGIN_S: u64 = 600;
+const MEDIA_RETRY_S: u64 = 60;
 /// How many videos of a conversation never read before count as new when it is unread.
 const NEW_IN_UNKNOWN_THREAD: usize = 3;
 
@@ -123,6 +177,7 @@ impl InnerFriends {
         list.truncate(MAX_QUEUE_ITEMS);
         self.queue_ids = list.into_iter().map(|it| it.id.clone()).collect();
         self.cursor = 0;
+        self.visit += 1;
     }
 
     fn prune(&mut self) {
@@ -161,7 +216,21 @@ fn is_generic_name(name: &str) -> bool {
     matches!(name.trim().to_ascii_lowercase().as_str(), "" | "friend" | "instagram" | "tiktok")
 }
 
+const SCHEMA: u8 = 2;
+
 fn load_saved(path: &PathBuf) -> Persisted {
+    let mut saved = read_saved(path);
+    if saved.schema < SCHEMA {
+        // Otherwise every old TikTok video would now count as new
+        saved.threads.retain(|t| !t.starts_with("tiktok:"));
+        saved.baselined.remove("tiktok");
+        saved.acknowledged.remove("tiktok");
+        saved.schema = SCHEMA;
+    }
+    saved
+}
+
+fn read_saved(path: &PathBuf) -> Persisted {
     let Ok(raw) = fs::read_to_string(path) else {
         return Persisted::default();
     };
@@ -238,6 +307,31 @@ impl FriendsStore {
         self.lock().watch_result.remove(platform.id())
     }
 
+    pub fn clear_media_answers(&self) {
+        self.lock().media_answers.clear();
+    }
+
+    /// Returns false if this video was already answered.
+    pub fn add_media_answer(&self, raw_id: &str) -> bool {
+        self.lock().media_answers.insert(raw_id.to_string())
+    }
+
+    pub fn has_media_answer(&self, raw_id: &str) -> bool {
+        self.lock().media_answers.contains(raw_id)
+    }
+
+    pub fn clear_react_result(&self) {
+        self.lock().react_result = None;
+    }
+
+    pub fn set_react_result(&self, ok: bool) {
+        self.lock().react_result = Some(ok);
+    }
+
+    pub fn react_result(&self) -> Option<bool> {
+        self.lock().react_result
+    }
+
     pub fn is_baselined(&self, platform: Platform) -> bool {
         self.lock().saved.baselined.contains(platform.id())
     }
@@ -268,6 +362,7 @@ impl FriendsStore {
                 if is_generic_name(&known.sender) && !is_generic_name(&raw.sender) {
                     known.sender = raw.sender;
                 }
+                known.thread = batch.thread.clone();
                 // Picture links expire, so the latest one wins
                 if !raw.avatar.is_empty() {
                     known.sender_avatar = raw.avatar;
@@ -286,6 +381,9 @@ impl FriendsStore {
                 url: raw.url,
                 timestamp: now_ms.saturating_sub(i as u64 * 1000),
                 watched,
+                thread: batch.thread.clone(),
+                media: None,
+                reaction: String::new(),
             };
             st.saved.items.insert(id, item);
         }
@@ -352,14 +450,9 @@ impl FriendsStore {
         st.unwatched() + st.waiting_count()
     }
 
+    #[cfg(test)]
     pub fn current_item(&self) -> Option<DmVideoItem> {
         self.lock().current().cloned()
-    }
-
-    /// The video a forward scroll leads to, for pre-loading.
-    pub fn peek_next_item(&self) -> Option<DmVideoItem> {
-        let st = self.lock();
-        st.queue_ids.get(st.cursor + 1).and_then(|id| st.saved.items.get(id)).cloned()
     }
 
     /// The user opened Friends: begin with the newest unwatched video.
@@ -371,18 +464,128 @@ impl FriendsStore {
         self.lock().start_queue(true);
     }
 
-    /// Past the last video comes the "all caught up" page, unless some were skipped unwatched.
-    pub fn step_next(&self) {
+    /// The player moved to this video.
+    pub fn set_current(&self, id: &str) {
         let mut st = self.lock();
-        st.cursor = (st.cursor + 1).min(st.queue_ids.len());
-        if st.cursor == st.queue_ids.len() && st.unwatched() > 0 {
+        if let Some(i) = st.queue_ids.iter().position(|q| q == id) {
+            st.cursor = i;
+        }
+    }
+
+    /// The player went past the last video: start over with the ones skipped unwatched, if any.
+    pub fn finish_visit(&self) {
+        let mut st = self.lock();
+        st.cursor = st.queue_ids.len();
+        if st.unwatched() > 0 {
             st.start_queue(false);
         }
     }
 
-    pub fn step_prev(&self) {
+    /// Videos on screen and next in line that have no valid address yet.
+    pub fn take_missing_media(&self, now_s: u64) -> Vec<(Platform, String)> {
         let mut st = self.lock();
-        st.cursor = st.cursor.saturating_sub(1);
+        let ids: Vec<(Platform, String)> = st
+            .queue_ids
+            .iter()
+            .skip(st.cursor)
+            .take(MEDIA_AHEAD)
+            .chain(st.queue_ids.get(st.cursor.wrapping_sub(1)))
+            .filter_map(|id| st.saved.items.get(id))
+            .filter(|it| !it.is_playable(now_s))
+            .filter(|it| st.asked.get(&it.id).is_none_or(|t| now_s >= t + MEDIA_RETRY_S))
+            .map(|it| (it.platform, it.id.clone()))
+            .collect();
+        for (_, id) in &ids {
+            st.asked.insert(id.clone(), now_s);
+        }
+        ids
+    }
+
+    pub fn set_media(&self, id: &str, media: Media) {
+        let mut st = self.lock();
+        if let Some(it) = st.saved.items.get_mut(id) {
+            it.media = Some(media);
+            st.save();
+        }
+    }
+
+    /// The address did not play; ask again unless that just happened.
+    pub fn drop_media(&self, id: &str) {
+        if let Some(it) = self.lock().saved.items.get_mut(id) {
+            it.media = None;
+        }
+    }
+
+    /// Deleted, private or not a video. It stays known, so it does not come back as new.
+    pub fn set_unavailable(&self, id: &str) {
+        let mut st = self.lock();
+        let Some(it) = st.saved.items.get_mut(id) else { return };
+        it.watched = true;
+        if let Some(i) = st.queue_ids.iter().position(|q| q == id) {
+            st.queue_ids.remove(i);
+            if i < st.cursor {
+                st.cursor -= 1;
+            }
+        }
+        st.save();
+    }
+
+    /// Returns the video if the reaction may be sent now.
+    pub fn begin_reaction(&self, id: &str, emoji: &str) -> Option<DmVideoItem> {
+        let mut st = self.lock();
+        let it = st.saved.items.get(id)?.clone();
+        // The sites remove a reaction that is chosen twice
+        if it.reaction == emoji || st.reacting.get(id) == Some(&"sending") {
+            return None;
+        }
+        st.reacting.insert(id.to_string(), "sending");
+        Some(it)
+    }
+
+    pub fn end_reaction(&self, id: &str, emoji: &str, ok: bool) {
+        let mut st = self.lock();
+        if !ok {
+            st.reacting.insert(id.to_string(), "failed");
+            return;
+        }
+        st.reacting.remove(id);
+        if let Some(it) = st.saved.items.get_mut(id) {
+            it.reaction = emoji.to_string();
+            st.save();
+        }
+    }
+
+    /// Everything the player page shows.
+    pub fn player_json(&self, now_s: u64) -> String {
+        let st = self.lock();
+        let queue: Vec<PlayerItem> = st
+            .queue_ids
+            .iter()
+            .filter_map(|id| st.saved.items.get(id))
+            .map(|it| {
+                let media = it.media.as_ref().filter(|_| it.is_playable(now_s));
+                PlayerItem {
+                    id: &it.id,
+                    platform: it.platform.id(),
+                    sender: &it.sender,
+                    avatar: &it.sender_avatar,
+                    url: &it.url,
+                    src: media.map_or("", |m| &m.src),
+                    poster: media.map_or("", |m| &m.poster),
+                    watched: it.watched,
+                    reaction: &it.reaction,
+                    reaction_state: st.reacting.get(&it.id).copied().unwrap_or(""),
+                }
+            })
+            .collect();
+        serde_json::json!({
+            "queue": queue,
+            "current": st.current().map(|it| &it.id),
+            "visit": st.visit,
+            "syncing": st.syncing,
+            "saved": st.saved.items.len(),
+        })
+        .to_string()
     }
 
     /// Returns true if the badge changes.
@@ -500,25 +703,24 @@ mod tests {
         s.start_visit();
         assert_eq!(s.snapshot().total, 3);
         assert_eq!(now(&s).as_deref(), Some("instagram:q1"), "newest first");
-        s.step_next();
+        s.set_current("instagram:r4");
         assert_eq!(now(&s).as_deref(), Some("instagram:r4"));
     }
 
     #[test]
-    fn watching_keeps_the_way_back_and_ends_on_the_done_page() {
+    fn watching_keeps_the_way_back_and_skipped_videos_come_again() {
         let s = store();
         s.ingest_batch(IG, batch("t", true, &["b", "a"]), 1_000_000);
         s.start_visit();
         assert!(s.mark_watched("instagram:b"));
         assert!(!s.mark_watched("instagram:b"));
-        s.step_next();
-        s.step_prev();
+        s.set_current("instagram:a");
+        s.set_current("instagram:b");
         assert_eq!(now(&s).as_deref(), Some("instagram:b"));
-        s.step_next();
-        s.step_next();
+        s.finish_visit();
         assert_eq!(now(&s).as_deref(), Some("instagram:a"), "skipped unwatched, so it comes again");
         s.mark_watched("instagram:a");
-        s.step_next();
+        s.finish_visit();
         assert!(s.snapshot().all_done);
         assert_eq!(s.badge_count(), 0);
 
@@ -527,7 +729,36 @@ mod tests {
         assert_eq!(now(&s).as_deref(), Some("instagram:c"));
         s.ingest_batch(IG, batch("t", true, &["d", "c"]), 3_000_000);
         assert_eq!(now(&s).as_deref(), Some("instagram:c"));
-        assert_eq!(s.peek_next_item().unwrap().id, "instagram:d");
+        s.finish_visit();
+        assert_eq!(now(&s).as_deref(), Some("instagram:d"));
+    }
+
+    #[test]
+    fn addresses_are_fetched_once_until_they_expire() {
+        let s = store();
+        s.ingest_batch(IG, batch("t", true, &["b", "a"]), 1_000_000);
+        s.start_visit();
+        assert_eq!(s.take_missing_media(1000).len(), 2);
+        assert!(s.take_missing_media(1001).is_empty(), "already asked");
+        s.set_media("instagram:b", Media { src: "https://x/b.mp4".into(), poster: String::new(), expires: 9000 });
+        s.set_unavailable("instagram:a");
+        assert!(s.take_missing_media(2000).is_empty());
+        assert_eq!(s.badge_count(), 1);
+        assert!(s.player_json(2000).contains("b.mp4"));
+        assert!(!s.player_json(8900).contains("b.mp4"));
+        assert_eq!(s.take_missing_media(8900).len(), 1);
+    }
+
+    #[test]
+    fn the_same_reaction_is_never_sent_twice() {
+        let s = store();
+        s.ingest_batch(IG, batch("t", true, &["a"]), 1_000_000);
+        assert!(s.begin_reaction("instagram:a", "❤️").is_some());
+        assert!(s.begin_reaction("instagram:a", "😂").is_none(), "one at a time");
+        s.end_reaction("instagram:a", "❤️", false);
+        assert!(s.begin_reaction("instagram:a", "❤️").is_some(), "failed, so it may be tried again");
+        s.end_reaction("instagram:a", "❤️", true);
+        assert!(s.begin_reaction("instagram:a", "❤️").is_none());
     }
 
     #[test]

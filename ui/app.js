@@ -27,6 +27,9 @@ const I18N = {
     tabPlayer: 'Oynatıcı',
     tabAiMode: 'AI modu',
     overlaySize: 'Boyut',
+    optGlass: 'Saydamlık',
+    optClickThrough: 'Tıklamayı geçir',
+    optClickThroughSub: 'Tıklamalar arkadaki oyuna ya da pencereye gider. Oynatıcıya basamazsın; kapatmak için sağ alttaki simgeden Ayarları aç.',
     platformsTitle: 'Platformlar',
     platformsHint: 'Üst çubukta bu sırayla görünür.',
     hotkeyTitle: 'Gizle / göster kısayolu',
@@ -65,7 +68,7 @@ const I18N = {
     optFriends: 'Arkadaşlar sekmesi',
     optFriendsSub: 'Arkadaşların mesajla gönderdiği videolar; yenisi gelince kırmızı bildirim',
     optLive: 'Anında bildirim',
-    optLiveSub: 'Instagram gelen kutusunu arkada açık tutar, RAM kullanır ve seni çevrimiçi gösterebilir. Kapalıyken 5 dakikada bir bakar.',
+    optLiveSub: 'Instagram gelen kutusunu arkada açık tutar: yaklaşık 150 MB RAM, seni çevrimiçi gösterebilir. Kapalıyken 5 dakikada bir bakar.',
     optGamepad: 'Kolla kaydır',
     optGamepadSub: 'Kısa basış sonraki, basılı tutma önceki video',
     gamepadHint: 'Oyunda kullanmadığın bir tuş seç; tuş oyuna da gider.',
@@ -173,6 +176,9 @@ const I18N = {
     tabPlayer: 'Player',
     tabAiMode: 'AI mode',
     overlaySize: 'Size',
+    optGlass: 'Transparency',
+    optClickThrough: 'Click through',
+    optClickThroughSub: 'Clicks go to the game or window behind. The player cannot be clicked; open Settings from the tray icon to switch this off.',
     platformsTitle: 'Platforms',
     platformsHint: 'The top bar shows them in this order.',
     hotkeyTitle: 'Hide / show shortcut',
@@ -211,7 +217,7 @@ const I18N = {
     optFriends: 'Friends tab',
     optFriendsSub: 'Videos friends sent you by message; a red badge shows new ones',
     optLive: 'Instant badge',
-    optLiveSub: 'Keeps the Instagram inbox open in the background, uses RAM and may show you as online. When off, it checks every 5 minutes.',
+    optLiveSub: 'Keeps the Instagram inbox open in the background: about 150 MB of RAM, may show you as online. When off, it checks every 5 minutes.',
     optGamepad: 'Scroll with a controller',
     optGamepadSub: 'Short press for the next video, hold for the previous one',
     gamepadHint: 'Pick a button your game does not use; the game receives it too.',
@@ -319,6 +325,9 @@ const I18N = {
     tabPlayer: 'Player',
     tabAiMode: 'KI-Modus',
     overlaySize: 'Größe',
+    optGlass: 'Transparenz',
+    optClickThrough: 'Klicks durchlassen',
+    optClickThroughSub: 'Klicks gehen an das Spiel oder Fenster dahinter. Der Player reagiert nicht; zum Ausschalten die Einstellungen über das Symbol in der Taskleiste öffnen.',
     platformsTitle: 'Plattformen',
     platformsHint: 'In dieser Reihenfolge in der oberen Leiste.',
     hotkeyTitle: 'Tastenkürzel zum Ausblenden',
@@ -357,7 +366,7 @@ const I18N = {
     optFriends: 'Freunde-Tab',
     optFriendsSub: 'Videos, die Freunde dir geschickt haben; neue zeigt ein rotes Abzeichen',
     optLive: 'Sofort anzeigen',
-    optLiveSub: 'Hält den Instagram-Posteingang im Hintergrund offen, braucht RAM und kann dich als online anzeigen. Ausgeschaltet wird alle 5 Minuten nachgesehen.',
+    optLiveSub: 'Hält den Instagram-Posteingang im Hintergrund offen: etwa 150 MB RAM, kann dich als online anzeigen. Ausgeschaltet wird alle 5 Minuten nachgesehen.',
     optGamepad: 'Mit Controller blättern',
     optGamepadSub: 'Kurz drücken: nächstes Video, halten: vorheriges',
     gamepadHint: 'Wähle eine Taste, die dein Spiel nicht nutzt; das Spiel empfängt sie auch.',
@@ -464,6 +473,9 @@ const I18N = {
     tabPlayer: 'プレイヤー',
     tabAiMode: 'AIモード',
     overlaySize: 'サイズ',
+    optGlass: '透明度',
+    optClickThrough: 'クリックを通す',
+    optClickThroughSub: 'クリックは後ろのゲームやウィンドウに届きます。プレーヤーは操作できません。オフにするにはタスクトレイから設定を開いてください。',
     platformsTitle: 'プラットフォーム',
     platformsHint: '上部バーにこの順で表示されます。',
     hotkeyTitle: '表示 / 非表示ショートカット',
@@ -502,7 +514,7 @@ const I18N = {
     optFriends: '友達タブ',
     optFriendsSub: '友達がメッセージで送った動画。新着は赤いバッジで表示します',
     optLive: 'すぐに通知',
-    optLiveSub: 'Instagramの受信箱を裏で開いたままにします。RAMを使い、オンラインと表示されることがあります。オフのときは5分ごとに確認します。',
+    optLiveSub: 'Instagramの受信箱を裏で開いたままにします。約150 MBのRAMを使い、オンラインと表示されることがあります。オフのときは5分ごとに確認します。',
     optGamepad: 'コントローラーで切り替え',
     optGamepadSub: '短く押すと次、長押しで前の動画',
     gamepadHint: 'ゲームで使わないボタンを選んでください。入力はゲームにも届きます。',
@@ -608,6 +620,9 @@ const els = {
   btnOpenLabel: document.getElementById('btnOpenLabel'),
   btnHideOverlay: document.getElementById('btnHideOverlay'),
   scaleSlider: document.getElementById('scaleSlider'),
+  glassSlider: document.getElementById('glassSlider'),
+  glassVal: document.getElementById('glassVal'),
+  clickThrough: document.getElementById('clickThrough'),
   scaleVal: document.getElementById('scaleVal'),
   volumeVal: document.getElementById('volumeVal'),
   portVal: document.getElementById('portVal'),
@@ -1068,6 +1083,9 @@ function renderConfig() {
   els.mainView.classList.toggle('hidden', showOnboarding);
 
   els.scaleSlider.value = cfg.scale_percent;
+  els.glassSlider.value = 100 - cfg.opacity;
+  els.glassVal.textContent = `${100 - cfg.opacity}%`;
+  els.clickThrough.checked = Boolean(cfg.click_through);
   els.scaleVal.textContent = `${cfg.scale_percent}%`;
 
   els.debounceSlider.value = cfg.debounce_ms;
@@ -1083,6 +1101,7 @@ function renderConfig() {
   els.multiStream.checked = cfg.multi_stream !== false;
   els.friendsEnabled.checked = cfg.friends_enabled !== false;
   els.friendsLive.checked = cfg.friends_live !== false;
+  els.friendsLive.closest('.row').classList.toggle('hidden', !els.friendsEnabled.checked);
   els.gamepadEnabled.checked = Boolean(cfg.gamepad_enabled);
   els.alwaysOnTop.checked = cfg.always_on_top !== false;
   els.autoScroll.checked = cfg.auto_scroll !== false;
@@ -1178,6 +1197,13 @@ els.scaleSlider.addEventListener('input', () => {
   persistConfig(false);
 });
 
+els.glassSlider.addEventListener('input', () => {
+  if (!cfg) return;
+  cfg.opacity = 100 - Number(els.glassSlider.value);
+  els.glassVal.textContent = `${els.glassSlider.value}%`;
+  persistConfig(false);
+});
+
 els.volumeSlider.addEventListener('input', () => {
   if (!cfg) return;
   const pct = Number(els.volumeSlider.value);
@@ -1222,10 +1248,10 @@ els.accentBtns.forEach((btn) => {
 [
   ['gameMode', 'game_mode'],
   ['multiStream', 'multi_stream'],
-  ['friendsEnabled', 'friends_enabled'],
   ['friendsLive', 'friends_live'],
   ['gamepadEnabled', 'gamepad_enabled'],
   ['alwaysOnTop', 'always_on_top'],
+  ['clickThrough', 'click_through'],
   ['autoScroll', 'auto_scroll'],
   ['unmuteOnShow', 'unmute_on_show'],
   ['frameless', 'frameless'],
@@ -1237,6 +1263,15 @@ els.accentBtns.forEach((btn) => {
     cfg[cfgKey] = els[elKey].checked;
     persistConfig(true);
   });
+});
+
+// The instant badge belongs to the Friends tab: both go off and on together
+els.friendsEnabled.addEventListener('change', () => {
+  if (!cfg) return;
+  cfg.friends_enabled = els.friendsEnabled.checked;
+  cfg.friends_live = cfg.friends_enabled;
+  renderConfig();
+  persistConfig(true);
 });
 
 els.aiModeToggle.addEventListener('change', () => {

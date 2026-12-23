@@ -119,7 +119,7 @@ Codex asks for approval once: type `/hooks` in Codex. The Python scripts in [`ho
 ## Security & Privacy
 
 - **Loopback-only & CSRF-hardened:** The optional hook server binds strictly to `127.0.0.1`, validates `Host` (`127.0.0.1` / `localhost`), rejects browser `Origin` headers (`403`), and enforces `POST` on state-changing routes (`405` on `GET`).
-- **Isolated IPC:** Only the local Settings window and the local Friends completion page (`friends-done.html`) have Tauri IPC access; external video sites inside player panes have zero access to native commands.
+- **Isolated IPC:** Only the local Settings window has Tauri IPC access; external video sites inside player panes have zero access to native commands.
 - **Local-only storage:** Cookies, sessions, `friends.json` (videos friends sent, with sender names), and atomic `config.json` stay strictly in your OS app-data directories (`%LOCALAPPDATA%\dev.vibescroll.app` and `%APPDATA%\dev.vibescroll.app`).
 - **On-demand input hooks:** Global hide/show uses standard Win32 `RegisterHotKey` (never `WH_KEYBOARD_LL`); Game Mode installs its `WH_MOUSE_LL` scroll listener only while explicitly enabled in Settings and unhooks it immediately when turned off.
 - **Zero telemetry:** No analytics, no tracking, no backend of ours. The installed version asks GitHub once a day whether a newer release exists; copies built from source do not.
