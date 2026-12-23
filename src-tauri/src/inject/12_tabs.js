@@ -1,7 +1,7 @@
   function currentPlatformKey() {
     if (state.panePlatform) return state.panePlatform;
     const kind = hostKind();
-    return kind === 'tt' ? 'tiktok' : kind === 'yt' ? 'youtube' : 'instagram';
+    return kind === 'tt' ? 'tiktok' : kind === 'yt' ? 'youtube' : kind === 'x' ? 'x' : 'instagram';
   }
 
   function renderTopSwitcher() {
@@ -361,6 +361,8 @@
     pill.addEventListener('pointerdown', (ev) => ev.stopPropagation());
     shadow.appendChild(pill);
     state.topPill = pill;
+    // Text runs underneath on X, so the tabs have to be solid there
+    if (isReader()) Object.assign(pill.style, { opacity: '1', background: 'rgb(14, 14, 17)' });
     renderTopSwitcher();
 
     document.body.appendChild(host);
@@ -401,6 +403,15 @@
     state.hudEls.shareBtn.style.display = isYt ? 'none' : '';
     if (isYt) {
       setShareOpen(false);
+    }
+
+    if (isReader()) {
+      for (const el of state.hudEls.dock.children) el.style.display = el === state.hudEls.refreshBtn ? '' : 'none';
+      state.hudEls.progWrap.style.display = 'none';
+      state.hudEls.autoBtn.style.display = 'none';
+      // Above X's own bar at the bottom, away from its button for new posts
+      const host = state.hudEls.dock.getRootNode().host;
+      Object.assign(host.style, { bottom: '66px', left: '12px', transform: 'none' });
     }
 
     state.hudEls.muteBtn.dataset.muted = isMuted ? '1' : '0';

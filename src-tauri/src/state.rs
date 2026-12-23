@@ -17,6 +17,7 @@ pub enum PaneId {
     Instagram,
     Tiktok,
     Youtube,
+    X,
     Friends,
 }
 
@@ -26,6 +27,7 @@ impl PaneId {
             Platform::Instagram | Platform::LegacyOther => PaneId::Instagram,
             Platform::Tiktok => PaneId::Tiktok,
             Platform::Youtube => PaneId::Youtube,
+            Platform::X => PaneId::X,
         }
     }
 
@@ -34,6 +36,7 @@ impl PaneId {
             PaneId::Instagram => Some(Platform::Instagram),
             PaneId::Tiktok => Some(Platform::Tiktok),
             PaneId::Youtube => Some(Platform::Youtube),
+            PaneId::X => Some(Platform::X),
             PaneId::Friends => None,
         }
     }
@@ -50,15 +53,17 @@ impl PaneId {
             PaneId::Instagram => "instagram",
             PaneId::Tiktok => "tiktok",
             PaneId::Youtube => "youtube",
+            PaneId::X => "x",
             PaneId::Friends => "friends",
         }
     }
 
-    pub fn all() -> [PaneId; 4] {
+    pub fn all() -> [PaneId; 5] {
         [
             PaneId::Instagram,
             PaneId::Tiktok,
             PaneId::Youtube,
+            PaneId::X,
             PaneId::Friends,
         ]
     }

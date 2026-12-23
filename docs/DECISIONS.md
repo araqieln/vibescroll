@@ -133,3 +133,34 @@
 - **Rationale:** Measured with real wheel events, 12 swipes 200 ms apart: TikTok, Instagram and YouTube each took 5. Our own script used about 60 ms over 10 swipes, so the loss was logic, not load. Afterwards Instagram took 12; TikTok kept 75 of 80 swipes 400 ms apart.
 - **Limit:** The sites send 4 to 10 videos at a time and take 1 to 3 s for the next batch. Swiping faster than that has to wait there.
 - **Fixed on the way:** A parked tab was shrunk to 1x1 pixel, after which YouTube lost its place and never moved again. TikTok could skip a video, or freeze when a swipe met a new batch.
+
+## ADR-028: The Page's Own Styles And Windows Do Not Win
+- **Date:** 2026-12-23
+- **Decision:** The rule that places the video on screen carries an id in `:is()`, so it outweighs the sites' `!important` rules; inline styles are no longer used for it. The slide animates `translate`, `transform` stays off. A window a site opens on its own takes the video off the stage only after 1.5 s.
+- **Rationale:** TikTok places its videos at `left: 50%; top: 50%` with `!important`. Only an inline style of ours held against that, and TikTok's player sometimes rewrites it: the video then started in the middle of the window (reproduced at exactly 240, 420). The same inline style had also hidden every slide animation. The "Back to video" button appeared because TikTok opens and closes its caption settings about 2 s after every start.
+
+## ADR-029: Photo Posts Behave Like A Video
+- **Date:** 2026-12-23
+- **Decision:** A photo post is one element that answers like a `<video>` (play, pause, time, volume). The pictures and music come from the record TikTok keeps on the card; TikTok's own sound is kept quiet. Friends uses the same element, for Instagram photo posts too.
+- **Rationale:** Everything else (swiping, progress bar, auto-scroll, volume, watched marks) works unchanged. Before, photo posts were passed over in the feed and counted as "gone" in Friends. TikTok also forwards some shared posts to another number, so the number asked for travels behind `#`.
+
+## ADR-030: Written Replies In Friends
+- **Date:** 2026-12-23
+- **Decision:** The text is sent from an off-screen chat page as a reply that quotes the message with the video. If the quote does not appear, nothing is sent. A second way of sending is tried only while the text is still in the field, so it cannot go out twice. A failed text stays in the box.
+- **Checked:** Five stand-in chats (normal, Enter ignored, sending impossible, no quote, TikTok), and typing plus Enter in the two editors the sites use (Lexical, Draft.js; the latter only takes pasted text in the background). In the real chats only the reply button was pressed; no text was typed or sent.
+
+## ADR-031: Shorts That Were Already Played
+- **Date:** 2026-12-23
+- **Decision:** The page remembers the last 3000 Shorts played on this computer and takes them out of YouTube's lists while something new is left. The sign-in window no longer accepts leftover Google cookies.
+- **Rationale:** Signed out, YouTube starts from a small pool: the third visit began with the same video as the first. The app still said "connected", because Google leaves its cookies behind when a session ends; signing in again then closed the window at once.
+
+## ADR-032: X Is Read, Not Watched
+- **Date:** 2026-12-23
+- **Decision:** The X tab shows x.com/home itself with only the tabs, the mascot and a refresh button on top. Likes, reposts and replies are X's own buttons. The script uses no names of X's internals beyond `article`, `dialog` and the language mark on written text.
+- **Rationale:** X currently serves two different front ends, and the new one has none of the marks older scripts rely on.
+
+## ADR-033: Memory In Full Mode
+- **Date:** 2026-12-23. Replaces ADR-025 and the memory cleanup of ADR-018.
+- **Decision:** Every site gets the cleanup, every 4 videos. Only the tab left last stays loaded, for 20 s. The hidden Instagram inbox runs at WebView2's low memory level and is cleaned up with every report.
+- **Rationale:** Private working set, 2026-12-23. After 20 swipes: Instagram 801 and 769 MB before, 702 and 688 MB after; TikTok (517, 578 against 541, 550) and YouTube (487, 397 against 392, 408) show no clear difference. YouTube, Instagram and TikTok opened one after the other: 921 MB before and 803 after, 20 s later 846 and 633. The open inbox costs about 97 MB instead of 150. One cleanup takes one frame of 45 to 60 ms.
+- **Tried without effect on TikTok:** smaller media buffers, a GPU memory limit, low-end device mode, GPU in the browser process (544 to 577 MB, within the spread), Chromium's memory pressure signal, the older graphics backend (more, not less), and emptying the buffers of Instagram videos already passed (15 MB, but going back then waits). The page's own JavaScript uses only about 90 MB; the rest is the site's code, pictures, video and graphics buffers.

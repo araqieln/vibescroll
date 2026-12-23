@@ -35,8 +35,11 @@ pub struct DmVideoItem {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Media {
+    /// The video; for a photo post its music, which may be missing.
     pub src: String,
     pub poster: String,
+    /// The pictures of a photo post.
+    pub photos: Vec<String>,
     /// Unix seconds; the sites sign these addresses for hours or days.
     pub expires: u64,
 }
@@ -57,10 +60,13 @@ struct PlayerItem<'a> {
     url: &'a str,
     src: &'a str,
     poster: &'a str,
+    photos: &'a [String],
     watched: bool,
     reaction: &'a str,
     /// `sending` or `failed` while the reaction is not confirmed.
     reaction_state: &'a str,
+    /// `sending`, `failed` or `sent`.
+    reply_state: &'a str,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -138,6 +144,8 @@ struct InnerFriends {
     waiting: HashMap<String, HashSet<String>>,
     /// Video id to `sending` or `failed`.
     reacting: HashMap<String, &'static str>,
+    /// Video id to `sending`, `failed` or `sent`.
+    replying: HashMap<String, &'static str>,
     /// When an address was last requested, so a broken video is not asked for in a loop.
     asked: HashMap<String, u64>,
 }
@@ -555,6 +563,21 @@ impl FriendsStore {
         }
     }
 
+    /// Returns the video if a reply may be sent now.
+    pub fn begin_reply(&self, id: &str) -> Option<DmVideoItem> {
+        let mut st = self.lock();
+        let it = st.saved.items.get(id)?.clone();
+        if st.replying.get(id) == Some(&"sending") {
+            return None;
+        }
+        st.replying.insert(id.to_string(), "sending");
+        Some(it)
+    }
+
+    pub fn end_reply(&self, id: &str, ok: bool) {
+        self.lock().replying.insert(id.to_string(), if ok { "sent" } else { "failed" });
+    }
+
     /// Everything the player page shows.
     pub fn player_json(&self, now_s: u64) -> String {
         let st = self.lock();
@@ -572,9 +595,11 @@ impl FriendsStore {
                     url: &it.url,
                     src: media.map_or("", |m| &m.src),
                     poster: media.map_or("", |m| &m.poster),
+                    photos: media.map_or(&[], |m| &m.photos),
                     watched: it.watched,
                     reaction: &it.reaction,
                     reaction_state: st.reacting.get(&it.id).copied().unwrap_or(""),
+                    reply_state: st.replying.get(&it.id).copied().unwrap_or(""),
                 }
             })
             .collect();
@@ -628,6 +653,17 @@ impl FriendsStore {
 mod tests {
     use super::*;
     use Platform::{Instagram as IG, Tiktok as TT};
+
+    #[test]
+    fn a_reply_is_sent_once_and_can_be_tried_again_after_a_failure() {
+        let s = store();
+        s.ingest_batch(IG, batch("t", true, &["a"]), 1_000_000);
+        assert!(s.begin_reply("instagram:a").is_some());
+        assert!(s.begin_reply("instagram:a").is_none());
+        s.end_reply("instagram:a", false);
+        assert!(s.player_json(0).contains("\"reply_state\":\"failed\""));
+        assert!(s.begin_reply("instagram:a").is_some());
+    }
 
     fn store() -> FriendsStore {
         FriendsStore { inner: Arc::new(Mutex::new(InnerFriends::default())) }
@@ -740,7 +776,7 @@ mod tests {
         s.start_visit();
         assert_eq!(s.take_missing_media(1000).len(), 2);
         assert!(s.take_missing_media(1001).is_empty(), "already asked");
-        s.set_media("instagram:b", Media { src: "https://x/b.mp4".into(), poster: String::new(), expires: 9000 });
+        s.set_media("instagram:b", Media { src: "https://x/b.mp4".into(), expires: 9000, ..Default::default() });
         s.set_unavailable("instagram:a");
         assert!(s.take_missing_media(2000).is_empty());
         assert_eq!(s.badge_count(), 1);

@@ -1,4 +1,7 @@
   const STAGE_CSS = `
+    html.vs-reader {
+      scrollbar-width: none !important;
+    }
     /* Sign-in and consent pages expect a white window behind them and get the corner to themselves */
     html.vs-gate {
       background: #fff;
@@ -42,6 +45,7 @@
       backdrop-filter: none !important;
       perspective: none !important;
       contain: none !important;
+      content-visibility: visible !important;
       isolation: auto !important;
       clip-path: none !important;
       mask: none !important;
@@ -53,17 +57,21 @@
       opacity: 0 !important;
       pointer-events: none !important;
     }
-    video.vs-stage-video:not(.vs-stage-animating) {
-      transform: translate3d(0, 0, 0) !important;
+    /* TikTok places its videos with !important rules of its own; the id inside :is() outweighs them.
+       The slide between two videos animates "translate", so "transform" can stay off all the time. */
+    :is(#vs-outweigh, .vs-stage-video):not(.vs-stage-animating) {
       translate: none !important;
-      scale: none !important;
     }
-    video.vs-stage-video {
+    :is(#vs-outweigh, .vs-stage-video) {
       position: fixed !important;
       top: 0 !important;
       left: 0 !important;
       right: 0 !important;
       bottom: 0 !important;
+      transform: none !important;
+      scale: none !important;
+    }
+    .vs-stage-video {
       width: 100vw !important;
       height: 100vh !important;
       max-width: 100vw !important;
@@ -80,16 +88,16 @@
       opacity: 1 !important;
       pointer-events: auto !important;
       cursor: pointer !important;
-      will-change: transform;
+      will-change: translate;
       backface-visibility: hidden !important;
     }
-    video.vs-stage-top {
+    .vs-stage-video.vs-stage-top {
       z-index: 2147483632 !important;
     }
-    video.vs-stage-leaving {
+    .vs-stage-video.vs-stage-leaving {
       pointer-events: none !important;
     }
-    html.vs-dialog-open video.vs-stage-video {
+    html.vs-dialog-open .vs-stage-video {
       z-index: 1 !important;
       pointer-events: none !important;
     }
@@ -99,7 +107,7 @@
       pointer-events: auto !important;
       z-index: 2147483642 !important;
     }
-    html.vs-comment-open video.vs-stage-video {
+    html.vs-comment-open .vs-stage-video {
       z-index: 1 !important;
       filter: brightness(0.65) !important;
       pointer-events: auto !important;

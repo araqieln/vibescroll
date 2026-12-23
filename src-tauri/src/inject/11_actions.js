@@ -160,6 +160,10 @@
     }
     const v = state.stageVideo || pickBestVideo();
     if (hostKind() === 'tt' && v) {
+      const post = tiktokItem(v);
+      if (post?.id && post.author.uniqueId) {
+        return `https://www.tiktok.com/@${post.author.uniqueId}/${post.imagePost ? 'photo' : 'video'}/${post.id}`;
+      }
       const card = findTikTokCard(v);
       const direct = card?.querySelector('a[href*="/video/"], a[href*="/photo/"]');
       if (direct && direct.href) return direct.href;

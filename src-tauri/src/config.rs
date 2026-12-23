@@ -16,13 +16,14 @@ pub enum Platform {
     Instagram,
     Tiktok,
     Youtube,
+    X,
     #[serde(other)]
     LegacyOther,
 }
 
 impl Platform {
-    pub fn all_default() -> [Platform; 3] {
-        [Platform::Instagram, Platform::Tiktok, Platform::Youtube]
+    pub fn all_default() -> [Platform; 4] {
+        [Platform::Instagram, Platform::Tiktok, Platform::Youtube, Platform::X]
     }
 
     pub fn id(self) -> &'static str {
@@ -30,6 +31,7 @@ impl Platform {
             Platform::Instagram | Platform::LegacyOther => "instagram",
             Platform::Tiktok => "tiktok",
             Platform::Youtube => "youtube",
+            Platform::X => "x",
         }
     }
 
@@ -38,6 +40,7 @@ impl Platform {
             Platform::Instagram | Platform::LegacyOther => "Reels",
             Platform::Tiktok => "TikTok",
             Platform::Youtube => "Shorts",
+            Platform::X => "X",
         }
     }
 
@@ -46,6 +49,7 @@ impl Platform {
             Platform::Instagram | Platform::LegacyOther => "https://www.instagram.com/reels/",
             Platform::Tiktok => "https://www.tiktok.com/foryou",
             Platform::Youtube => "https://www.youtube.com/shorts",
+            Platform::X => "https://x.com/home",
         }
     }
 
@@ -58,6 +62,7 @@ impl Platform {
             Platform::Youtube => {
                 "https://accounts.google.com/ServiceLogin?service=youtube&continue=https://www.youtube.com/shorts"
             }
+            Platform::X => "https://x.com/i/flow/login",
         }
     }
 
@@ -66,6 +71,7 @@ impl Platform {
             Platform::Instagram | Platform::LegacyOther => "https://www.instagram.com/",
             Platform::Tiktok => "https://www.tiktok.com/",
             Platform::Youtube => "https://www.youtube.com/",
+            Platform::X => "https://x.com/",
         }
     }
 
@@ -74,6 +80,7 @@ impl Platform {
             "instagram" | "ig" | "reels" => Some(Platform::Instagram),
             "tiktok" | "tt" => Some(Platform::Tiktok),
             "youtube" | "yt" | "shorts" => Some(Platform::Youtube),
+            "x" => Some(Platform::X),
             _ => None,
         }
     }
@@ -222,7 +229,7 @@ impl AppConfig {
         self.schema_version = 3;
 
         // Deduplicate & strip LegacyOther from platforms, then append any missing defaults
-        let mut clean_platforms: Vec<PlatformEntry> = Vec::with_capacity(3);
+        let mut clean_platforms: Vec<PlatformEntry> = Vec::with_capacity(4);
         for entry in self.platforms.into_iter() {
             if entry.id == Platform::LegacyOther {
                 continue;

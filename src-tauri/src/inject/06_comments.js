@@ -237,7 +237,7 @@
   }
 
   function syncDialogVisibility() {
-    if (!document.documentElement) return;
+    if (!document.documentElement || isReader()) return;
     const dialogOpen = hasOpenSiteDialog();
     const backHost = ensureDialogBackButton();
     if (backHost) {

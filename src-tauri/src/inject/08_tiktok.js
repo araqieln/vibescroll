@@ -16,9 +16,10 @@
   function findTikTokCard(v) {
     if (!v) return null;
     return (
+      v.closest('article') ||
       findSingleVideoCard(v) ||
       v.closest(
-        'article, [data-e2e="recommend-list-item-container"], [class*="DivItemContainer"], [class*="DivContentContainer"]'
+        '[data-e2e="recommend-list-item-container"], [class*="DivItemContainer"], [class*="DivContentContainer"]'
       ) ||
       v.parentElement?.parentElement?.parentElement?.parentElement
     );

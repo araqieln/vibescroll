@@ -10,10 +10,10 @@
         prevVideo.pause();
         if (hostKind() !== 'fr') prevVideo.preload = 'none';
       } catch (_) {}
+      dropPhoto(prevVideo);
     }
     if (nextVideo && nextVideo === state.stageVideo) {
       nextVideo.classList.remove('vs-stage-top', 'vs-stage-animating');
-      lockVideoOrigin(nextVideo);
       applyMediaPrefs(nextVideo);
       markPathForVideos([nextVideo]);
     }
@@ -27,6 +27,7 @@
   }
 
   function transitionToVideo(nextVideo, direction, animate, rapidSwipe) {
+    if (isReader()) return;
     if (!nextVideo || !nextVideo.isConnected || isAuthOrGatePage()) {
       clearStage();
       return;
@@ -47,6 +48,7 @@
         try {
           staleLeaving.pause();
         } catch (_) {}
+        dropPhoto(staleLeaving);
       }
       state.leavingVideo = null;
     }
@@ -79,7 +81,6 @@
       }
       markPathForVideos([nextVideo]);
       nextVideo.classList.add('vs-stage-video');
-      lockVideoOrigin(nextVideo);
       document.documentElement.classList.add('vs-stage-active');
       scheduleVideoActivation(nextVideo, Boolean(rapidSwipe));
       syncDialogVisibility();
@@ -101,10 +102,8 @@
 
     prevVideo.classList.add('vs-stage-video', 'vs-stage-leaving', 'vs-stage-animating');
     prevVideo.classList.remove('vs-stage-top');
-    lockVideoOrigin(prevVideo);
     nextVideo.classList.add('vs-stage-video', 'vs-stage-top', 'vs-stage-animating');
     nextVideo.classList.remove('vs-stage-leaving');
-    lockVideoOrigin(nextVideo);
 
     try {
       prevVideo.pause();
@@ -113,8 +112,8 @@
     // On rapid flicking, skip decoding intermediate videos and only play once scrolling settles
     scheduleVideoActivation(nextVideo, Boolean(rapidSwipe));
 
-    const enterFrom = direction >= 0 ? 'translate3d(0, 100%, 0)' : 'translate3d(0, -100%, 0)';
-    const leaveTo = direction >= 0 ? 'translate3d(0, -100%, 0)' : 'translate3d(0, 100%, 0)';
+    const enterFrom = direction >= 0 ? '0 100%' : '0 -100%';
+    const leaveTo = direction >= 0 ? '0 -100%' : '0 100%';
     const timing = {
       duration: state.waitingSwipes ? SWIPE_MS_HURRY : SWIPE_MS,
       easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
@@ -122,11 +121,11 @@
     };
 
     const aOut = prevVideo.animate(
-      [{ transform: 'translate3d(0, 0, 0)' }, { transform: leaveTo }],
+      [{ translate: '0 0' }, { translate: leaveTo }],
       timing
     );
     const aIn = nextVideo.animate(
-      [{ transform: enterFrom }, { transform: 'translate3d(0, 0, 0)' }],
+      [{ translate: enterFrom }, { translate: '0 0' }],
       timing
     );
     state.activeAnims = [aOut, aIn];
@@ -139,12 +138,14 @@
   }
 
   function refreshStageIfNeeded() {
+    if (isReader()) return;
     if (isAuthOrGatePage()) {
       clearStage();
       dismissSplash(true);
       return;
     }
     if (state.animating || isFriendsPlayer()) return;
+    if (isPhoto(state.stageVideo) && state.stageVideo.isConnected) return;
     if (
       state.stageVideo &&
       state.stageVideo.isConnected &&

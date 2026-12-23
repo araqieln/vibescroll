@@ -26,6 +26,7 @@ const INJECT_JS: &str = concat!(
     include_str!("inject/05_stage.js"),
     include_str!("inject/06_comments.js"),
     include_str!("inject/07_transitions.js"),
+    include_str!("inject/08_photos.js"),
     include_str!("inject/08_tiktok.js"),
     include_str!("inject/09_instagram.js"),
     include_str!("inject/10_youtube.js"),
@@ -33,6 +34,7 @@ const INJECT_JS: &str = concat!(
     include_str!("inject/11_ads.js"),
     include_str!("inject/12_tabs.js"),
     include_str!("inject/13_friends.js"),
+    include_str!("inject/13_x.js"),
     include_str!("inject/14_mascot.js"),
     include_str!("inject/15_dock.js"),
     include_str!("inject/16_navigation.js"),
@@ -48,7 +50,8 @@ const APP_ICON_PNG: &[u8] = include_bytes!("../icons/128x128.png");
 #[cfg(target_os = "windows")]
 pub(crate) const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,Translate,OptimizationHints,MediaRouter --disable-background-networking --disable-component-update --disable-extensions --disable-sync --autoplay-policy=no-user-gesture-required --renderer-process-limit=3 --disk-cache-size=67108864 --gpu-program-cache-size-kb=8192 --js-flags=--max-old-space-size=256 --host-resolver-rules=\"MAP *.doubleclick.net ~NOTFOUND, MAP *.google-analytics.com ~NOTFOUND, MAP *.googletagmanager.com ~NOTFOUND, MAP *.googlesyndication.com ~NOTFOUND, MAP *.googleadservices.com ~NOTFOUND\"";
 
-const PARK_EVICT_AFTER: Duration = Duration::from_secs(45);
+/// Only the tab left last stays loaded in the background, and only this long.
+const PARK_EVICT_AFTER: Duration = Duration::from_secs(20);
 
 static PARKED_AT: OnceLock<Mutex<HashMap<PaneId, Instant>>> = OnceLock::new();
 static SWEEPER_STARTED: OnceLock<()> = OnceLock::new();
@@ -61,7 +64,7 @@ fn ensure_idle_sweeper(app: &AppHandle) {
     let handle = app.clone();
     SWEEPER_STARTED.get_or_init(|| {
         thread::spawn(move || loop {
-            thread::sleep(Duration::from_secs(15));
+            thread::sleep(Duration::from_secs(5));
             let due: Vec<PaneId> = {
                 let map = parked_map().lock().unwrap_or_else(|e| e.into_inner());
                 map.iter()
@@ -109,6 +112,7 @@ fn pane_label(pane: PaneId) -> &'static str {
         PaneId::Instagram => "pane-instagram",
         PaneId::Tiktok => "pane-tiktok",
         PaneId::Youtube => "pane-youtube",
+        PaneId::X => "pane-x",
         PaneId::Friends => "pane-friends",
     }
 }
@@ -343,7 +347,7 @@ fn active_panes_json(panes: &[PaneId]) -> String {
 
 /// Hidden pages keep their full caches by default; "low" lets WebView2 release them.
 /// Visible panes always run at the normal level so scrolling stays smooth.
-fn set_low_memory(wv: &Webview, low: bool) {
+pub(crate) fn set_low_memory(wv: &Webview, low: bool) {
     #[cfg(target_os = "windows")]
     let _ = wv.with_webview(move |platform| unsafe {
         use webview2_com::Microsoft::Web::WebView2::Win32::{
@@ -368,7 +372,7 @@ fn set_low_memory(wv: &Webview, low: bool) {
 
 /// Frees the garbage a feed page piles up while scrolling (about 2.5 MB per video on YouTube).
 /// One long frame of roughly 50 ms, so the page asks for it only while the user is not scrolling.
-fn collect_garbage(wv: &Webview) {
+pub(crate) fn collect_garbage(wv: &Webview) {
     #[cfg(target_os = "windows")]
     let _ = wv.with_webview(|platform| unsafe {
         use webview2_com::CallDevToolsProtocolMethodCompletedHandler as Done;
@@ -503,6 +507,14 @@ fn ensure_pane_webview(
             true
         });
 
+    if pane == PaneId::X {
+        // Links in posts belong in the user's browser
+        builder = builder.on_new_window(|url, _| {
+            open_in_browser(&url);
+            tauri::webview::NewWindowResponse::Deny
+        });
+    }
+
     #[cfg(target_os = "windows")]
     {
         builder = builder.additional_browser_args(BROWSER_ARGS);
@@ -519,6 +531,14 @@ fn ensure_pane_webview(
     let _ = wv.show();
 
     Ok(wv)
+}
+
+fn open_in_browser(url: &Url) {
+    if !matches!(url.scheme(), "https" | "http") {
+        return;
+    }
+    #[cfg(target_os = "windows")]
+    let _ = std::process::Command::new("rundll32.exe").args(["url.dll,FileProtocolHandler", url.as_str()]).spawn();
 }
 
 pub(crate) fn handle_internal_command(app: &AppHandle, source_pane: PaneId, nav_url: &Url) {
@@ -649,6 +669,10 @@ pub(crate) fn handle_internal_command(app: &AppHandle, source_pane: PaneId, nav_
             "/friends-react" => {
                 let (id, emoji) = (q_param("id").unwrap_or_default(), q_param("e").unwrap_or_default());
                 crate::friends_sync::react_async(&handle, id, emoji);
+            }
+            "/friends-reply" => {
+                let (id, text) = (q_param("id").unwrap_or_default(), q_param("t").unwrap_or_default());
+                crate::friends_sync::reply_async(&handle, id, text);
             }
             "/dm-react-done" => {
                 handle.state::<FriendsStore>().set_react_result(q_param("ok").as_deref() == Some("1"));
@@ -792,7 +816,7 @@ fn reconcile_panes_locked(
 ) -> Result<(), String> {
     ensure_idle_sweeper(app);
 
-    // 1. Park inactive platform panes hidden & muted for instant <45s switching, then evict idle ones to save RAM.
+    // 1. Park the platform pane left last, hidden & muted, so going straight back is instant; close all others.
     //    The Friends player starts fast enough to be closed at once.
     for candidate in PaneId::all() {
         if active_panes.contains(&candidate) {
@@ -818,6 +842,17 @@ fn reconcile_panes_locked(
                 .entry(candidate)
                 .or_insert_with(Instant::now);
         }
+    }
+    let older: Vec<PaneId> = {
+        let mut map = parked_map().lock().unwrap_or_else(|e| e.into_inner());
+        let mut parked: Vec<(PaneId, Instant)> = map.iter().map(|(p, t)| (*p, *t)).collect();
+        parked.sort_by_key(|(_, since)| std::cmp::Reverse(*since));
+        let older: Vec<PaneId> = parked.into_iter().skip(1).map(|(p, _)| p).collect();
+        map.retain(|p, _| !older.contains(p));
+        older
+    };
+    for pane in older {
+        close_and_wait(app, pane_label(pane));
     }
 
     // 2. Resize & position host window
@@ -1223,6 +1258,7 @@ fn has_auth_cookie(platform: Platform, cookies: &[tauri::webview::Cookie<'static
         Platform::Instagram | Platform::LegacyOther => &["sessionid"],
         Platform::Tiktok => &["sessionid", "sid_tt", "sessionid_ss"],
         Platform::Youtube => &["LOGIN_INFO", "SAPISID", "__Secure-3PAPISID"],
+        Platform::X => &["auth_token"],
     };
     cookies.iter().any(|c| {
         let name = c.name();
@@ -1277,6 +1313,12 @@ pub fn open_login_window_async(app: &AppHandle, platform: Platform) {
                 let Some(win) = poll_handle.get_webview_window(LOGIN_LABEL) else {
                     break;
                 };
+                // Google leaves its cookies behind when a session has ended, so they count only once
+                // the window has moved on to YouTube
+                let at_google = win.url().is_ok_and(|u| u.host_str().is_some_and(|h| h.starts_with("accounts.")));
+                if platform == Platform::Youtube && at_google {
+                    continue;
+                }
                 if let Ok(cookies) = win.cookies_for_url(probe_url.clone()) {
                     if has_auth_cookie(platform, &cookies) {
                         let shared = poll_handle.state::<SharedState>();
@@ -1286,7 +1328,8 @@ pub fn open_login_window_async(app: &AppHandle, platform: Platform) {
                                 entry.visible = true;
                             }
                         });
-                        sync_panes_async(&poll_handle);
+                        // A page opened before this still belongs to the visitor who was not signed in
+                        reload_pane(&poll_handle, PaneId::from_platform(platform));
                         let _ = poll_handle.emit("vibescroll:platform-connected", platform.id());
                         let _ = win.close();
                         crate::show_settings_window(&poll_handle);

@@ -29,11 +29,16 @@
     if (r.status === 404 || r.status === 400) return { state: 'gone' };
     if (!r.ok) return { state: 'failed' };
     const post = (await r.json()).items?.[0];
-    const video = [post, ...(post?.carousel_media || [])].find((m) => m?.video_versions?.length);
-    if (!video) return { state: 'gone' };
+    const parts = [post, ...(post?.carousel_media || [])];
+    const video = parts.find((m) => m?.video_versions?.length);
+    const oe = (url) => parseInt(new URL(url).searchParams.get('oe') || '', 16) || now() + HOUR;
+    if (!video) {
+      const photos = (post?.carousel_media || [post]).map((m) => m?.image_versions2?.candidates?.[0]?.url).filter(Boolean);
+      return photos.length ? { state: 'ok', photos, poster: photos[0], expires: oe(photos[0]) } : { state: 'gone' };
+    }
     const src = video.video_versions[0].url;
-    const signed = parseInt(new URL(src).searchParams.get('oe') || '', 16);
-    return { state: 'ok', src, poster: video.image_versions2?.candidates?.[0]?.url || '', expires: signed || now() + HOUR };
+    const signed = oe(src);
+    return { state: 'ok', src, poster: video.image_versions2?.candidates?.[0]?.url || '', expires: signed };
   };
 
   const tiktokPage = async (id) => {
@@ -45,8 +50,14 @@
         detail = data && JSON.parse(data).__DEFAULT_SCOPE__?.['webapp.video-detail'];
       } catch (_) {}
       if (detail) {
-        const video = detail.itemInfo?.itemStruct?.video;
-        // 10xxx: deleted or private; 0 without a video: a photo post
+        const post = detail.itemInfo?.itemStruct;
+        const video = post?.video;
+        const photos = (post?.imagePost?.images || []).map((image) => image.imageURL?.urlList?.[0]).filter(Boolean);
+        if (photos.length) {
+          const until = Number(new URL(photos[0]).searchParams.get('x-expires'));
+          return { state: 'ok', src: post.music?.playUrl || '', photos, poster: photos[0], expires: until || now() + HOUR };
+        }
+        // 10xxx: deleted or private
         if (!video?.playAddr) return { state: detail.statusCode && !(detail.statusCode >= 10000 && detail.statusCode < 11000) ? 'failed' : 'gone' };
         const signed = Number(new URL(video.playAddr).searchParams.get('expire'));
         return { state: 'ok', src: video.playAddr, poster: video.cover || '', expires: signed || now() + HOUR };
@@ -60,7 +71,8 @@
 
   const run = async () => {
     if (tiktok) {
-      const id = location.pathname.match(/\/video\/(\d+)/)?.[1];
+      // TikTok can send a shared post on to the number of the original; the part after # keeps the one asked for
+      const id = location.hash.match(/^#vs=(\d+)$/)?.[1] || location.pathname.match(/\/(?:video|photo)\/(\d+)/)?.[1];
       if (id) report([{ id, ...(await tiktokPage(id).catch(failed)) }]);
       return;
     }

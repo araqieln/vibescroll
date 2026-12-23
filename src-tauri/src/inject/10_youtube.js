@@ -178,20 +178,6 @@
     const direction = Math.sign(steps);
     if (!scrollYtShorts(steps)) clickYtShorts(direction);
 
-    const v = state.stageVideo;
-    if (v && typeof v.animate === 'function') {
-      const enterFrom = direction >= 0 ? 'translate3d(0, 14%, 0)' : 'translate3d(0, -14%, 0)';
-      try {
-        v.animate(
-          [
-            { transform: enterFrom, opacity: 0.72 },
-            { transform: 'translate3d(0, 0, 0)', opacity: 1 },
-          ],
-          { duration: 190, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'none' }
-        );
-      } catch (_) {}
-    }
-
     if (state.hudEls) {
       state.hudEls.likeBtn.classList.remove('liked');
       state.hudEls.saveBtn.classList.remove('saved');
@@ -203,7 +189,6 @@
       if (fresh && fresh !== state.stageVideo) {
         transitionToVideo(fresh, direction, false, false);
       } else if (state.stageVideo) {
-        lockVideoOrigin(state.stageVideo);
         markPathForVideos([state.stageVideo]);
         applyMediaPrefs(state.stageVideo);
         safePlayVideo(state.stageVideo);

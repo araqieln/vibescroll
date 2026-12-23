@@ -53,14 +53,7 @@
       let card = old.get(it.id);
       old.delete(it.id);
       if (!card) {
-        const video = domEl('video', { 'data-friend': it.id, playsinline: '', loop: '', preload: 'none' });
-        video.addEventListener('error', () => onFriendsVideoError(video));
-        video.addEventListener('loadedmetadata', () => {
-          // Square and wide videos would lose their sides
-          const wide = video.videoWidth / video.videoHeight > 0.8;
-          video.style.setProperty('object-fit', wide ? 'contain' : 'cover', 'important');
-        });
-        card = domEl('section', { 'data-friend': it.id }, [video]);
+        card = domEl('section', { 'data-friend': it.id }, [createFriendsVideo(it.id)]);
         card.style.cssText = 'height:100vh;overflow:hidden';
       }
       // Moving a card would interrupt its video, so only cards out of place are touched
@@ -72,16 +65,46 @@
     }
   }
 
+  function createFriendsVideo(id) {
+    const video = domEl('video', { 'data-friend': id, playsinline: '', loop: '', preload: 'none' });
+    video.addEventListener('error', () => onFriendsVideoError(video));
+    video.addEventListener('loadedmetadata', () => {
+      // Square and wide videos would lose their sides
+      const wide = video.videoWidth / video.videoHeight > 0.8;
+      video.style.setProperty('object-fit', wide ? 'contain' : 'cover', 'important');
+    });
+    return video;
+  }
+
+  /** The video of an entry, or its photo stage. */
   function friendsVideo(id) {
-    return [...document.querySelectorAll('#vibescroll-friends-feed video')].find((v) => v.dataset.friend === id) || null;
+    return [...document.querySelectorAll('#vibescroll-friends-feed > section')].find((card) => card.dataset.friend === id)?.firstElementChild || null;
+  }
+
+  /** That an entry holds photos is known only once its address arrives. */
+  function usePhotoStage(video) {
+    const stage = createPhotoStage();
+    stage.dataset.friend = video.dataset.friend;
+    const shown = video === state.stageVideo;
+    video.replaceWith(stage);
+    if (shown) transitionToVideo(stage, 1, false, false);
+    return stage;
   }
 
   /** Loads the neighbours ahead of time and frees everything further away. */
   function loadFriendsAround(index) {
     state.friends.queue.forEach((it, i) => {
-      const video = friendsVideo(it.id);
+      let video = friendsVideo(it.id);
       if (!video) return;
       const near = index >= 0 && i >= index - 1 && i <= index + 2;
+      if (it.photos.length) {
+        if (!isPhoto(video)) video = usePhotoStage(video);
+        if (near !== video.readyState > 0) {
+          video.setPhotos(near ? it.photos : [], it.src);
+          if (video === state.stageVideo) safePlayVideo(video);
+        }
+        return;
+      }
       if (near && it.src && !video.getAttribute('src')) {
         if (it.poster) video.poster = it.poster;
         video.preload = 'auto';
@@ -106,6 +129,7 @@
   }
 
   function navigateFriends(direction) {
+    closeReply();
     if (!isFriendsPlayer()) {
       setLoadingIndicator(true);
       pauseAndMute();
@@ -227,7 +251,7 @@
       return;
     }
     const player = isFriendsPlayer();
-    const key = JSON.stringify([it.id, it.sender, it.avatar, it.reaction, it.reaction_state, friendsIndex(), state.friends.queue.length, state.language, player]);
+    const key = JSON.stringify([it.id, it.sender, it.avatar, it.reaction, it.reaction_state, it.reply_state, friendsIndex(), state.friends.queue.length, state.language, player]);
     if (!host) {
       host = domEl('div', { id: 'vibescroll-friends-badge' });
       host.style.cssText = 'position:fixed;left:12px;bottom:86px;z-index:2147483644';
@@ -306,6 +330,18 @@
           .react.on { background: rgba(34, 197, 94, 0.28); box-shadow: inset 0 0 0 1px rgba(74, 222, 128, 0.7); }
           .react.sending { animation: vs-send 0.8s ease-in-out infinite alternate; }
           .react:disabled { cursor: default; }
+          .react svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
+          .sub.sent { color: #86efac; }
+          form { position: absolute; left: 0; bottom: calc(100% + 8px); width: min(300px, calc(100vw - 24px)); box-sizing: border-box;
+            display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 14px; border-radius: 18px; background: rgba(14, 14, 18, 0.94);
+            border: 1px solid rgba(255, 255, 255, 0.18); box-shadow: 0 8px 26px rgba(0, 0, 0, 0.6); }
+          form[hidden] { display: none; }
+          input { all: unset; flex: 1; min-width: 0; color: #fff; font: 500 13px "Segoe UI", system-ui, sans-serif; }
+          input::placeholder { color: #a1a1aa; }
+          form button { all: unset; flex-shrink: 0; padding: 6px 12px; border-radius: 999px; background: #22c55e; color: #052e16;
+            font: 700 12px "Segoe UI", system-ui, sans-serif; cursor: pointer; }
+          form button:disabled { opacity: 0.4; cursor: default; }
+          form button:focus-visible { outline: 2px solid #fff; }
           .back { padding: 6px 12px; background: rgba(255, 255, 255, 0.14); font-size: 11.5px; font-weight: 700; white-space: nowrap; }
           .back:hover { background: rgba(255, 255, 255, 0.24); }
           .react:focus-visible, .back:focus-visible { outline: 2px solid #22c55e; }
@@ -333,7 +369,8 @@
           svgEl('circle', { cx: 12, cy: 12, r: 4 }),
           svgEl('circle', { cx: 17.5, cy: 6.5, r: 0.9 }),
         ];
-    const failed = it.reaction_state === 'failed';
+    const failed = it.reaction_state === 'failed' || it.reply_state === 'failed';
+    const news = failed ? 'reactFailed' : { sending: 'replySending', sent: 'replySent' }[it.reply_state];
     const parts = [
       domEl('div', { class: 'avatar-wrap' }, [
         face,
@@ -342,8 +379,8 @@
       domEl('div', { class: 'txt' }, [
         domEl('span', { class: 'via', text: name, title: name }),
         domEl('span', {
-          class: `sub${failed ? ' failed' : ''}`,
-          text: failed ? tHud('reactFailed') : `${friendsIndex() + 1} / ${state.friends.queue.length}`,
+          class: `sub${failed ? ' failed' : news === 'replySent' ? ' sent' : ''}`,
+          text: news ? tHud(news) : `${friendsIndex() + 1} / ${state.friends.queue.length}`,
         }),
       ]),
     ];
@@ -364,6 +401,19 @@
         });
         parts.push(btn);
       }
+      const write = domEl('button', { type: 'button', class: 'react', title: tHud('reply'), 'aria-label': tHud('reply') }, [
+        svgEl('svg', { viewBox: '0 0 24 24' }, [
+          svgEl('polyline', { points: '9 17 4 12 9 7' }),
+          svgEl('path', { d: 'M20 18v-2a4 4 0 0 0-4-4H4' }),
+        ]),
+      ]);
+      write.disabled = it.reply_state === 'sending';
+      write.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        if (state.replyOpen) closeReply();
+        else openReply(it, name);
+      });
+      parts.push(write);
     } else {
       const back = domEl('button', { type: 'button', class: 'back', text: `‹ ${tHud('friendsBack')}` });
       back.addEventListener('click', (ev) => {
@@ -376,5 +426,43 @@
     card.addEventListener('pointerdown', (ev) => ev.stopPropagation());
     host.shadowRoot.querySelector('.card')?.remove();
     host.shadowRoot.appendChild(card);
+  }
+
+  /** A small box above the card. What was typed stays there if it could not be sent. */
+  function openReply(it, name) {
+    const root = document.getElementById('vibescroll-friends-badge')?.shadowRoot;
+    if (!root) return;
+    root.querySelector('form')?.remove();
+    const input = domEl('input', { type: 'text', maxlength: 500, autocomplete: 'off', placeholder: tHud('replyTo').replace('{name}', name) });
+    const send = domEl('button', { type: 'submit', text: tHud('replySend') });
+    const form = domEl('form', null, [input, send]);
+    if (state.replyDraft?.id === it.id) input.value = state.replyDraft.text;
+    const check = () => { send.disabled = !input.value.trim(); };
+    input.addEventListener('input', check);
+    check();
+    form.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+    form.addEventListener('click', (ev) => ev.stopPropagation());
+    form.addEventListener('keydown', (ev) => {
+      ev.stopPropagation();
+      if (ev.key === 'Escape') closeReply();
+    });
+    form.addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      const text = input.value.trim();
+      if (!text) return;
+      state.replyDraft = { id: it.id, text };
+      it.reply_state = 'sending';
+      closeReply();
+      ensureFriendsSenderBadge();
+      friendsSend('friends-reply', { id: it.id, t: text });
+    });
+    root.appendChild(form);
+    state.replyOpen = true;
+    input.focus();
+  }
+
+  function closeReply() {
+    state.replyOpen = false;
+    document.getElementById('vibescroll-friends-badge')?.shadowRoot?.querySelector('form')?.remove();
   }
 

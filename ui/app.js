@@ -5,6 +5,7 @@ const PLATFORM_META = {
   instagram: { name: 'Instagram Reels', needsLogin: true },
   tiktok: { name: 'TikTok', needsLogin: false },
   youtube: { name: 'YouTube Shorts', needsLogin: false },
+  x: { name: 'X', needsLogin: true },
 };
 
 const I18N = {
@@ -70,7 +71,7 @@ const I18N = {
     optFriends: 'Arkadaşlar sekmesi',
     optFriendsSub: 'Arkadaşların mesajla gönderdiği videolar; yenisi gelince kırmızı bildirim',
     optLive: 'Anında bildirim',
-    optLiveSub: 'Instagram gelen kutusunu arkada açık tutar: yaklaşık 150 MB RAM, seni çevrimiçi gösterebilir. Kapalıyken 5 dakikada bir bakar.',
+    optLiveSub: 'Instagram gelen kutusunu arkada açık tutar: yaklaşık 100 MB RAM, seni çevrimiçi gösterebilir. Kapalıyken 5 dakikada bir bakar.',
     optGamepad: 'Kolla kaydır',
     optGamepadSub: 'Kısa basış sonraki, basılı tutma önceki video',
     gamepadHint: 'Oyunda kullanmadığın bir tuş seç; tuş oyuna da gider.',
@@ -157,6 +158,7 @@ const I18N = {
       instagram: 'Giriş gerektirir — oturum yerel olarak saklanır',
       tiktok: 'Giriş yap veya hesapsız izle',
       youtube: 'Giriş yap veya hesapsız izle',
+      x: 'Giriş gerektirir: akışını oku, beğen, repostla, yanıtla',
     },
   },
   en: {
@@ -221,7 +223,7 @@ const I18N = {
     optFriends: 'Friends tab',
     optFriendsSub: 'Videos friends sent you by message; a red badge shows new ones',
     optLive: 'Instant badge',
-    optLiveSub: 'Keeps the Instagram inbox open in the background: about 150 MB of RAM, may show you as online. When off, it checks every 5 minutes.',
+    optLiveSub: 'Keeps the Instagram inbox open in the background: about 100 MB of RAM, may show you as online. When off, it checks every 5 minutes.',
     optGamepad: 'Scroll with a controller',
     optGamepadSub: 'Short press for the next video, hold for the previous one',
     gamepadHint: 'Pick a button your game does not use; the game receives it too.',
@@ -308,6 +310,7 @@ const I18N = {
       instagram: 'Requires sign-in — session stays saved locally',
       tiktok: 'Sign in or watch without account',
       youtube: 'Sign in or watch without account',
+      x: 'Requires sign-in: read your feed, like, repost, reply',
     },
   },
   de: {
@@ -372,7 +375,7 @@ const I18N = {
     optFriends: 'Freunde-Tab',
     optFriendsSub: 'Videos, die Freunde dir geschickt haben; neue zeigt ein rotes Abzeichen',
     optLive: 'Sofort anzeigen',
-    optLiveSub: 'Hält den Instagram-Posteingang im Hintergrund offen: etwa 150 MB RAM, kann dich als online anzeigen. Ausgeschaltet wird alle 5 Minuten nachgesehen.',
+    optLiveSub: 'Hält den Instagram-Posteingang im Hintergrund offen: etwa 100 MB RAM, kann dich als online anzeigen. Ausgeschaltet wird alle 5 Minuten nachgesehen.',
     optGamepad: 'Mit Controller blättern',
     optGamepadSub: 'Kurz drücken: nächstes Video, halten: vorheriges',
     gamepadHint: 'Wähle eine Taste, die dein Spiel nicht nutzt; das Spiel empfängt sie auch.',
@@ -459,6 +462,7 @@ const I18N = {
       instagram: 'Anmeldung erforderlich — lokal gespeichert',
       tiktok: 'Anmelden oder ohne Konto nutzen',
       youtube: 'Anmelden oder ohne Konto nutzen',
+      x: 'Anmeldung erforderlich: Feed lesen, liken, reposten, antworten',
     },
   },
   ja: {
@@ -522,7 +526,7 @@ const I18N = {
     optFriends: '友達タブ',
     optFriendsSub: '友達がメッセージで送った動画。新着は赤いバッジで表示します',
     optLive: 'すぐに通知',
-    optLiveSub: 'Instagramの受信箱を裏で開いたままにします。約150 MBのRAMを使い、オンラインと表示されることがあります。オフのときは5分ごとに確認します。',
+    optLiveSub: 'Instagramの受信箱を裏で開いたままにします。約100 MBのRAMを使い、オンラインと表示されることがあります。オフのときは5分ごとに確認します。',
     optGamepad: 'コントローラーで切り替え',
     optGamepadSub: '短く押すと次、長押しで前の動画',
     gamepadHint: 'ゲームで使わないボタンを選んでください。入力はゲームにも届きます。',
@@ -609,6 +613,7 @@ const I18N = {
       instagram: 'ログインが必要（セッションはローカル保存）',
       tiktok: 'ログインまたはゲストで追加',
       youtube: 'ログインまたはゲストで追加',
+      x: 'ログインが必要：フィードを読む、いいね、リポスト、返信',
     },
   },
 };

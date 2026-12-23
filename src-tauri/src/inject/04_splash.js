@@ -159,7 +159,6 @@
 
     // Re-lock stage and hide any late-mounted React chrome before lifting the veil
     markPathForVideos([v]);
-    lockVideoOrigin(v);
 
     if (state.splashConfirmTimer) return;
     state.splashConfirmTimer = setTimeout(() => {
@@ -168,7 +167,6 @@
       const cur = state.stageVideo;
       if (!cur || !isVideoTrulyPlaying(cur)) return;
       markPathForVideos([cur]);
-      lockVideoOrigin(cur);
       dismissSplash(false);
     }, 180);
   }
@@ -181,7 +179,6 @@
 
     if (!immediate && state.stageVideo && state.stageVideo.isConnected) {
       markPathForVideos([state.stageVideo]);
-      lockVideoOrigin(state.stageVideo);
     }
 
     state.splashVisible = false;

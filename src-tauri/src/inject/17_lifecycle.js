@@ -13,6 +13,7 @@
         el.muted = true;
       } catch (_) {}
     });
+    if (isPhoto(state.stageVideo)) state.stageVideo.pause();
     syncHudIcons();
   }
 
@@ -29,6 +30,7 @@
     refreshStageIfNeeded();
     const v = state.stageVideo || pickBestVideo();
     if (!v) {
+      if (isReader()) return;
       if (!isAuthOrGatePage() && !state.friendsMode) showSplash();
       else setLoadingIndicator(true);
       return;
@@ -113,6 +115,12 @@
         } catch (_) {}
         return;
       }
+      if (isReader()) return;
+      if (isPhoto(state.stageVideo) || (state.peeking && el !== state.stageVideo)) {
+        // A photo post brings its own music, and a look ahead must not start another video
+        el.pause();
+        return;
+      }
       if (el.tagName === 'VIDEO' && !isAuthOrGatePage()) {
         if (state.animating && el === state.leavingVideo) {
           try {
@@ -134,13 +142,28 @@
     true
   );
 
+  // The site paused the video on screen, not the user: go on at once
+  document.addEventListener(
+    'pause',
+    (ev) => {
+      const v = ev.target;
+      if (v !== state.stageVideo || v.ended || state.hidden || state.userPaused || hostKind() === 'yt') return;
+      setTimeout(() => {
+        if (v !== state.stageVideo || !v.paused || Date.now() - state.resumedAt < 700) return;
+        state.resumedAt = Date.now();
+        safePlayVideo(v);
+      }, 30);
+    },
+    true
+  );
+
   document.addEventListener(
     'loadeddata',
     (ev) => {
       const el = ev.target;
       if (el && el.tagName === 'VIDEO' && !state.hidden && !isAuthOrGatePage()) {
         if (!state.stageVideo) {
-          transitionToVideo(el, 1, false, false);
+          transitionToVideo(pickBestVideo() || el, 1, false, false);
         } else if (el === state.stageVideo && !state.userPaused) {
           safePlayVideo(el);
         }
@@ -167,7 +190,7 @@
   }
 
   function maintain() {
-    document.documentElement?.classList.toggle('vs-gate', isAuthOrGatePage());
+    document.documentElement?.classList.toggle('vs-gate', isAuthOrGatePage() && !isReader());
     if (state.splashVisible) mountSplashIfNeeded();
     ensureStageStyle();
     ensureDomObserver();
@@ -198,6 +221,7 @@
   setInterval(() => {
     if (state.hidden && !state.splashVisible) return;
     tick++;
+    if (isReader()) maintainReader();
     const earlyBoot = Date.now() - state.bootAt < 5000 || state.splashVisible;
     if (earlyBoot || state.dialogWasOpen || state.commentsMode || Date.now() < state.dmGraceUntil || tick % 3 === 0) {
       syncDialogVisibility();
@@ -223,7 +247,6 @@
           state.hudEls.likeBtn.classList.remove('liked');
           state.hudEls.saveBtn.classList.remove('saved');
         }
-        lockVideoOrigin(v);
         markPathForVideos([v]);
         syncYtLikeState();
       } else if (!state.lastYtPath) {
@@ -258,6 +281,7 @@
     }
 
     markFriendWatched(v);
+    rememberShort();
 
     if (!state.autoScroll || state.userPaused) {
       state.lastTime = cur;

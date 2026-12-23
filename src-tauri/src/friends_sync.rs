@@ -5,9 +5,9 @@
 //! refreshes Friends, and once for each platform to learn what is already there.
 
 use crate::config::{webview_profile_dir, Platform};
-use crate::friends::{DmBatch, FriendsStore, Media};
+use crate::friends::{DmBatch, DmVideoItem, FriendsStore, Media};
 use crate::overlay::{
-    broadcast_flags_to_all, close_and_wait, handle_internal_command, op_lock, OVERLAY_LABEL,
+    broadcast_flags_to_all, close_and_wait, collect_garbage, handle_internal_command, op_lock, set_low_memory, OVERLAY_LABEL,
 };
 use crate::state::{PaneId, SharedState};
 use std::collections::HashSet;
@@ -42,6 +42,8 @@ const WATCH_TICK: Duration = Duration::from_secs(5);
 
 /// Offered by both Instagram and TikTok.
 const REACTIONS: [&str; 3] = ["❤️", "😂", "👍"];
+
+const MAX_REPLY_CHARS: usize = 500;
 
 const SOCIAL: [Platform; 2] = [Platform::Instagram, Platform::Tiktok];
 
@@ -233,7 +235,7 @@ fn load_tiktok_media(app: &AppHandle, ids: &[&str]) {
     let store = app.state::<FriendsStore>();
     store.clear_media_answers();
     for (i, id) in ids.iter().enumerate() {
-        let url = format!("https://www.tiktok.com/@_/video/{id}");
+        let url = format!("https://www.tiktok.com/@_/video/{id}#vs={id}");
         let opened = if i == 0 {
             open_page(app, MEDIA_LABEL, &url, MEDIA_JS.to_string())
         } else {
@@ -257,6 +259,15 @@ struct MediaReport {
     media: Media,
 }
 
+fn is_loadable(media: &Media) -> bool {
+    let https = |url: &String| url.starts_with("https://");
+    if media.photos.is_empty() {
+        https(&media.src)
+    } else {
+        media.photos.iter().all(https) && (media.src.is_empty() || https(&media.src))
+    }
+}
+
 /// `dm-media`: addresses of videos; `state` is `ok`, `gone` or `failed`. The page repeats itself.
 pub fn on_media(app: &AppHandle, platform: Platform, data: &str) {
     let store = app.state::<FriendsStore>();
@@ -267,7 +278,7 @@ pub fn on_media(app: &AppHandle, platform: Platform, data: &str) {
         }
         let id = format!("{}:{}", platform.id(), report.id);
         match report.state.as_str() {
-            "ok" if report.media.src.starts_with("https://") => store.set_media(&id, report.media),
+            "ok" if is_loadable(&report.media) => store.set_media(&id, report.media),
             "gone" => store.set_unavailable(&id),
             _ => continue,
         }
@@ -278,39 +289,64 @@ pub fn on_media(app: &AppHandle, platform: Platform, data: &str) {
     }
 }
 
-/// Sends an emoji to the message that holds the video. Only ever called from a click in the player.
+/// Puts an emoji on the message that holds the video. Only ever called from a click in the player.
 pub fn react_async(app: &AppHandle, id: String, emoji: String) {
     if !REACTIONS.contains(&emoji.as_str()) {
         return;
     }
     let app = app.clone();
     thread::spawn(move || {
-        static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
         let store = app.state::<FriendsStore>();
         let Some(item) = store.begin_reaction(&id, &emoji) else {
             return;
         };
-        broadcast_flags_to_all(&app);
-        let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
-        let raw_id = id.split_once(':').map_or("", |(_, raw)| raw);
-        let target = serde_json::json!({ "id": raw_id, "thread": item.thread, "emoji": emoji });
-        let is_thread_number = !item.thread.is_empty() && item.thread.bytes().all(|b| b.is_ascii_digit());
-        let url = if item.platform == Platform::Instagram && is_thread_number {
-            format!("https://www.instagram.com/direct/t/{}/", item.thread)
-        } else {
-            inbox_url(item.platform).to_string()
-        };
-        store.clear_react_result();
-        let script = format!("window.__VS_REACT__ = {target};\n{ROWS_JS}\n{CHAT_JS}\n{REACT_JS}");
-        let result = if open_page(&app, REACT_LABEL, &url, script) {
-            wait_for(REACT_TIMEOUT, || store.react_result())
-        } else {
-            None
-        };
-        close_page(&app, REACT_LABEL);
-        store.end_reaction(&id, &emoji, result == Some(true));
+        let ok = answer_message(&app, &id, &item, "emoji", &emoji);
+        store.end_reaction(&id, &emoji, ok);
         broadcast_flags_to_all(&app);
     });
+}
+
+/// Sends a written reply that quotes the message with the video. Only ever called from the player's reply box.
+pub fn reply_async(app: &AppHandle, id: String, text: String) {
+    let text: String = text.trim().chars().take(MAX_REPLY_CHARS).collect();
+    if text.is_empty() {
+        return;
+    }
+    let app = app.clone();
+    thread::spawn(move || {
+        let store = app.state::<FriendsStore>();
+        let Some(item) = store.begin_reply(&id) else {
+            return;
+        };
+        let ok = answer_message(&app, &id, &item, "text", &text);
+        store.end_reply(&id, ok);
+        broadcast_flags_to_all(&app);
+    });
+}
+
+/// Finds the message in an off-screen chat page and answers it there. `kind` is `emoji` or `text`.
+fn answer_message(app: &AppHandle, id: &str, item: &DmVideoItem, kind: &str, answer: &str) -> bool {
+    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+    let store = app.state::<FriendsStore>();
+    broadcast_flags_to_all(app);
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let raw_id = id.split_once(':').map_or("", |(_, raw)| raw);
+    let target = serde_json::json!({ "id": raw_id, "thread": item.thread, kind: answer });
+    let is_thread_number = !item.thread.is_empty() && item.thread.bytes().all(|b| b.is_ascii_digit());
+    let url = if item.platform == Platform::Instagram && is_thread_number {
+        format!("https://www.instagram.com/direct/t/{}/", item.thread)
+    } else {
+        inbox_url(item.platform).to_string()
+    };
+    store.clear_react_result();
+    let script = format!("window.__VS_REACT__ = {target};\n{ROWS_JS}\n{CHAT_JS}\n{REACT_JS}");
+    let result = if open_page(app, REACT_LABEL, &url, script) {
+        wait_for(REACT_TIMEOUT, || store.react_result())
+    } else {
+        None
+    };
+    close_page(app, REACT_LABEL);
+    result == Some(true)
 }
 
 /// `dm-watch-done`: a reading of the inbox list.
@@ -386,6 +422,10 @@ pub fn start_watch(app: &AppHandle) {
                 match store.take_watch_result(Platform::Instagram) {
                     Some((true, _)) => {
                         instagram.misses = 0;
+                        if let Some(page) = app.get_webview(LIVE_LABEL) {
+                            set_low_memory(&page, true);
+                            collect_garbage(&page);
+                        }
                         live_heard = Instant::now();
                     }
                     Some((false, _)) => {

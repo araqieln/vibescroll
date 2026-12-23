@@ -28,20 +28,9 @@
     state.animating = false;
   }
 
-  function lockVideoOrigin(v) {
-    if (!v) return;
-    // Override TikTok xgplayer inline left:50%/top:50%/translate(-50%,-50%) so GPU slide never shifts right
-    v.style.setProperty('left', '0px', 'important');
-    v.style.setProperty('top', '0px', 'important');
-    v.style.setProperty('transform', 'translate3d(0, 0, 0)', 'important');
-  }
-
   function stripVideoClasses(v) {
     if (!v) return;
     v.classList.remove('vs-stage-video', 'vs-stage-top', 'vs-stage-leaving', 'vs-stage-animating');
-    v.style.removeProperty('left');
-    v.style.removeProperty('top');
-    v.style.removeProperty('transform');
   }
 
   function clearStage() {
@@ -58,8 +47,23 @@
     }
   }
 
+  /** A photo stage on TikTok is ours: gone once it has left the screen. */
+  function dropPhoto(v) {
+    if (!isPhoto(v)) return;
+    v.pause();
+    if (hostKind() === 'tt') v.remove();
+  }
+
   function hasRenderableVideo(v) {
     return v && v.isConnected && (v.videoWidth > 0 || v.readyState >= 2);
+  }
+
+  // Looking further down Instagram's list makes it pause the video on screen, although that never left it
+  if (hostKind() === 'ig') {
+    const pause = HTMLMediaElement.prototype.pause;
+    HTMLMediaElement.prototype.pause = function () {
+      if (!state.peeking || this !== state.stageVideo) pause.call(this);
+    };
   }
 
   // The sites glide to the next video and ignore everything until they arrive. The player animates by itself,
@@ -185,7 +189,7 @@
 
   /** Keeps the last picture on screen: Instagram can remove the video while it loads more. */
   function holdFrame(video) {
-    if (document.getElementById('vibescroll-held-frame') || !video?.videoWidth) return;
+    if (document.getElementById('vibescroll-held-frame') || !video?.videoWidth || isPhoto(video)) return;
     const canvas = domEl('canvas', { id: 'vibescroll-held-frame', width: video.videoWidth, height: video.videoHeight });
     canvas.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;object-fit:cover;z-index:2147483629;pointer-events:none';
     canvas.getContext('2d').drawImage(video, 0, 0);
@@ -211,6 +215,7 @@
   }
 
   function pickBestVideo() {
+    if (isReader()) return null;
     if (hostKind() === 'yt') {
       const ytActive =
         document.querySelector('ytd-reel-video-renderer[is-active] video.html5-main-video') ||
@@ -219,6 +224,13 @@
       if (ytActive && hasRenderableVideo(ytActive)) {
         return ytActive;
       }
+    }
+
+    if (hostKind() === 'tt' && !state.stageVideo) {
+      // The feed can begin with a photo post
+      const first = document.querySelector('article');
+      const media = first && tiktokMedia(first);
+      if (isPhoto(media)) return media;
     }
 
     const videos = Array.from(document.querySelectorAll('video')).filter(

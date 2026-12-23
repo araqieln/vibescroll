@@ -61,7 +61,7 @@ npx @tauri-apps/cli@2 build --bundles nsis
 </details>
 
 On first launch, VibeScroll opens the **Account Setup** screen:
-1. Click **Sign In** on Instagram Reels, TikTok, or YouTube Shorts (or **Add Without Account** for TikTok/YouTube). Your session is detected automatically and stored locally in a persistent WebView2 profile.
+1. Click **Sign In** on Instagram Reels, TikTok, YouTube Shorts, or X (or **Add Without Account** for TikTok/YouTube). Your session is detected automatically and stored locally in a persistent WebView2 profile.
 2. Click **Start Watching** — only your connected platforms appear in the top bar.
 3. Click the **⚙** gear in the mascot menu in the top right corner (or the system tray icon) anytime to reorder platforms, set your global hide/show shortcut, pick a corner/size, or enable optional AI Mode.
 
@@ -79,6 +79,9 @@ On first launch, VibeScroll opens the **Account Setup** screen:
 | **Saver Mode** | Loads only the platform you are watching, frees memory between scrolls, and closes the page as soon as you shrink the player to the bubble (about 4 MB left; opening it again shows the loading screen). Split view and the Friends tab can also be switched off one by one in full mode. |
 | **Floating Mascot Bubble** | The mascot button in the top right corner shrinks the player to a small icon. Drag it anywhere; click it and the player grows back in the nearest corner. |
 | **Game Controller** | Assign one controller button in Settings: press for the next video, hold for the previous one. The game receives the button too, so pick one it does not use. |
+| **X Feed** | A fourth tab for reading your own X feed in the same small window, with X's own reply, repost and like buttons. Links open in your browser. |
+| **Photo Posts** | TikTok photo posts play like a video: pictures change by themselves with the post's music; arrows, `←` / `→`, sideways scrolling or dragging change them by hand. Works in Friends too. |
+| **Reply to Friends** | The arrow next to the emojis in Friends opens a small box; the text goes out as a reply to the exact message with the video. |
 | **Skip Ads** | Sponsored videos in all three feeds are passed over. Can be switched off in Settings. |
 | **Refresh & Quit** | The bottom bar has a refresh button (brand-new feed behind the loading screen). Quit sits in the mascot menu, takes two clicks, and harness hooks respect it. |
 | **Mascot Menu** | Only the mascot is visible in the top right corner. Click it to shrink the player; hover it to unfold Settings, auto-scroll, the AI lock, hide and quit. |

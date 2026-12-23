@@ -34,7 +34,12 @@
 | `SWIPE_MS` / `SWIPE_MS_HURRY` | `190` / `110` ms | Slide animation, normal and with swipes waiting |
 | `opacity` / `click_through` | `100` % / `false` | See-through player (`30..=100`); clicks reach the window behind |
 | `IDLE_ALPHA` | `165` of 255 | Bubble without the mouse on it |
-| memory cleanup | `6` / `10` videos | Saver mode on every site / TikTok in full mode, 2.5 s after the last swipe |
+| `TRIM_EVERY` | `4` videos | Memory cleanup on every site, 4 s after the last swipe; after 12 videos in a row 0.9 s are enough |
+| `PARK_EVICT_AFTER` | `20` s | How long the tab left last stays loaded; only one tab does |
+| `SECONDS_PER_PHOTO` | `3.5` | Photo posts move on by themselves; a post lasts at least 7 s |
+| `MAX_REPLY_CHARS` | `500` | Written reply in Friends (`friends_sync.rs` and the box in `13_friends.js`) |
+| `MAX_SEEN` | `3000` | YouTube Shorts remembered as played, in the page's own storage |
+| `UNASKED_DIALOG_MS` | `1500` | A window the site opens by itself counts only after this long |
 | `CHECK_EVERY` | `24` h | Update check on GitHub, first one `30` s after start; installed copies only |
 | `HOOK_CLIENT_TIMEOUT_MS` | `250` | Max wait in `hooks/vibescroll-hook.py` before failing open / auto-launching |
 
@@ -45,3 +50,4 @@
 | `instagram` | `https://www.instagram.com/reels/` | `https://www.instagram.com/accounts/login/` |
 | `tiktok` | `https://www.tiktok.com/foryou` | `https://www.tiktok.com/login` |
 | `youtube` | `https://www.youtube.com/shorts` | `https://accounts.google.com/ServiceLogin?service=youtube&continue=https://www.youtube.com/shorts` |
+| `x` | `https://x.com/home` | `https://x.com/i/flow/login` |

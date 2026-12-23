@@ -7,9 +7,10 @@ import vm from 'node:vm';
 const source = readFileSync(new URL('../src/inject/11_ads.js', import.meta.url), 'utf8');
 
 /** What the page receives when the site answers `url` with `data`. */
-async function receive(url, data, skipAds = true) {
+async function receive(url, data, skipAds = true, seen = []) {
   const window = { fetch: async () => new Response(JSON.stringify(data)) };
-  vm.runInNewContext(source, { window, Response, state: { skipAds }, hostKind: () => 'yt', location: { pathname: '/' } });
+  vm.runInNewContext(source, { window, Response, state: { skipAds }, hostKind: () => 'yt', location: { pathname: '/' },
+    localStorage: { getItem: () => JSON.stringify(seen) } });
   return (await window.fetch(url)).json();
 }
 
@@ -29,4 +30,10 @@ test('an all-ad list, other answers and the switched-off setting are left alone'
   assert.equal((await receive(TT, { itemList: [{ isAd: true }] })).itemList.length, 1);
   assert.equal((await receive('https://www.tiktok.com/api/user/list/', { itemList: [{ isAd: true }, {}] })).itemList.length, 2);
   assert.equal((await receive(TT, { itemList: [{ isAd: true }, {}] }, false)).itemList.length, 2);
+});
+
+test('Shorts that were already played are taken out while something new is left', async () => {
+  const ids = async (seen) => (await receive(YT, { entries: [short('a'), short('ad', true), short('b')] }, true, seen)).entries.map((e) => e.command.reelWatchEndpoint.videoId);
+  assert.deepEqual(await ids(['a']), ['b']);
+  assert.deepEqual(await ids(['a', 'b']), ['a', 'b']);
 });

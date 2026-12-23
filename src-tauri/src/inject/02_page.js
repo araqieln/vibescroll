@@ -4,6 +4,7 @@
     if (h.includes('instagram.com')) return 'ig';
     if (h.includes('tiktok.com')) return 'tt';
     if (h.includes('youtube.com')) return 'yt';
+    if (h === 'x.com') return 'x';
     return 'other';
   }
 
@@ -96,8 +97,22 @@
     return hostKind() === 'tt' && /\/(video|photo)\/\d+/.test(location.pathname);
   }
 
+  // The sites open windows on their own too: TikTok shows its caption settings for a moment after every start.
+  // Only one that stays, or that follows a button of ours, takes the video off the stage.
+  const UNASKED_DIALOG_MS = 1500;
+
   function hasOpenSiteDialog() {
     if (Date.now() < state.dmGraceUntil) return true;
+    if (!findSiteDialog()) {
+      state.dialogSeenAt = 0;
+      return false;
+    }
+    if (state.dialogWasOpen || state.commentsMode) return true;
+    state.dialogSeenAt ||= Date.now();
+    return Date.now() - state.dialogSeenAt >= UNASKED_DIALOG_MS;
+  }
+
+  function findSiteDialog() {
     if (state.commentsMode && findOpenCommentSheet()) return true;
 
     const modals = document.querySelectorAll(getDialogSelector());

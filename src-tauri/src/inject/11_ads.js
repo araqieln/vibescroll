@@ -3,13 +3,46 @@
   // If a site changes its marks, ads simply show again; nothing else depends on this.
   const youtubeAds = new Set();
 
+  // Signed out, YouTube starts every visit with the same few Shorts. The ones already played are remembered on
+  // this computer and taken out of the lists, as long as something new is left in them.
+  const SEEN_KEY = 'vibescroll-seen-shorts';
+  const MAX_SEEN = 3000;
+  const seenShorts = new Set(hostKind() === 'yt' ? readSeenShorts() : []);
+
+  function readSeenShorts() {
+    try {
+      return JSON.parse(localStorage.getItem(SEEN_KEY)) || [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  const shortOnScreen = () => location.pathname.match(/^\/shorts\/([\w-]+)/)?.[1];
+
+  function rememberShort() {
+    const id = hostKind() === 'yt' && shortOnScreen();
+    if (!id) return;
+    if (!state.startChecked) {
+      state.startChecked = true;
+      if (seenShorts.has(id)) navigateFeed(1);
+      return;
+    }
+    if (seenShorts.has(id) || !(state.stageVideo?.currentTime > 1)) return;
+    seenShorts.add(id);
+    try {
+      localStorage.setItem(SEEN_KEY, JSON.stringify([...seenShorts].slice(-MAX_SEEN)));
+    } catch (_) {}
+  }
+
   function withoutAds(url, data) {
     if (/\/youtubei\/v1\/reel\/reel_watch_sequence/.test(url) && Array.isArray(data.entries)) {
       const isAd = (entry) => entry.command?.reelWatchEndpoint?.adClientParams?.isAd === true;
       for (const entry of data.entries.filter(isAd)) youtubeAds.add(entry.command.reelWatchEndpoint.videoId);
-      return trimList(data, 'entries', isAd);
+      const lessAds = state.skipAds && trimList(data, 'entries', isAd);
+      const isSeen = (entry) => seenShorts.has(entry.command?.reelWatchEndpoint?.videoId);
+      return trimList(data, 'entries', isSeen) || lessAds;
     }
-    if (/\/api\/\w+\/item_list\//.test(url) && Array.isArray(data.itemList)) {
+    if (state.skipAds && /\/api\/\w+\/item_list\//.test(url) && Array.isArray(data.itemList)) {
       return trimList(data, 'itemList', (item) => item.isAd === true);
     }
     return false;
@@ -28,7 +61,7 @@
     window.fetch = async function (...args) {
       const response = await siteFetch.apply(this, args);
       const url = String(args[0]?.url || args[0]);
-      if (!state.skipAds || !response.ok || !/reel_watch_sequence|\/item_list\//.test(url)) return response;
+      if (!response.ok || !/reel_watch_sequence|\/item_list\//.test(url)) return response;
       try {
         const data = await response.clone().json();
         if (!withoutAds(url, data)) return response;
@@ -43,7 +76,7 @@
 
   function isSponsored(video) {
     if (!state.skipAds || !video) return false;
-    if (hostKind() === 'yt') return youtubeAds.has(location.pathname.split('/')[2]);
+    if (hostKind() === 'yt') return youtubeAds.has(shortOnScreen());
     if (hostKind() === 'tt') return Boolean(tiktokItem(video)?.isAd);
     if (hostKind() !== 'ig') return false;
     const card = findSingleVideoCard(video);
@@ -52,13 +85,13 @@
     );
   }
 
-  /** TikTok's own record of the video, read from the component around it. */
-  function tiktokItem(video) {
-    for (let el = video, up = 0; el && up < 6; el = el.parentElement, up++) {
+  /** TikTok's own record of the post, read from the components around it. */
+  function tiktokItem(inside) {
+    for (let el = inside, up = 0; el && up < 6; el = el.parentElement, up++) {
       const key = Object.keys(el).find((k) => k.startsWith('__reactFiber$'));
       for (let fiber = el[key], i = 0; fiber && i < 14; fiber = fiber.return, i++) {
         const item = fiber.memoizedProps?.item;
-        if (item?.video && item.author) return item;
+        if (item?.author && (item.video || item.imagePost)) return item;
       }
     }
     return null;

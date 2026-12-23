@@ -169,18 +169,20 @@
     return indexed.map((item) => item.v);
   }
 
-  // Once some videos have piled up, free their memory while the user is watching, not scrolling.
-  // Saver mode everywhere; TikTok always, because it piles up the most
+  // Every site keeps what was swiped past until its memory is cleaned up. That happens while the user is
+  // watching, not scrolling.
+  const TRIM_EVERY = 4;
+  // By then the site has finished loading ahead; after many fast swipes a short pause has to do
+  const TRIM_AFTER_MS = 4000;
+
   function scheduleTrim() {
-    const every = state.saverMode ? 6 : hostKind() === 'tt' ? 10 : 0;
-    if (!every) return;
     state.videosSinceTrim++;
     clearTimeout(state.trimTimer);
-    if (state.videosSinceTrim < every) return;
+    if (state.videosSinceTrim < TRIM_EVERY) return;
     state.trimTimer = setTimeout(() => {
       state.videosSinceTrim = 0;
       window.location.href = 'https://vibescroll.internal/trim-memory';
-    }, 2500);
+    }, state.videosSinceTrim >= TRIM_EVERY * 3 ? 900 : TRIM_AFTER_MS);
   }
 
   const MAX_WAITING_SWIPES = 3;
@@ -193,7 +195,12 @@
    * the line is short, so the feed stops soon after the user does.
    */
   function navigateFeed(direction) {
-    if (state.navigating || state.hidden || hasOpenSiteDialog()) return;
+    if (isReader()) {
+      window.scrollBy({ top: Math.sign(direction || 1) * window.innerHeight * 0.8, behavior: 'smooth' });
+      return;
+    }
+    // The video repeats while a reply is being written
+    if (state.navigating || state.hidden || state.replyOpen || hasOpenSiteDialog()) return;
     const dir = direction >= 0 ? 1 : -1;
     if (state.friendsMode) {
       beginSwipe(dir);
@@ -218,6 +225,7 @@
       }
     } finally {
       state.swiping = false;
+      setTimeout(() => { state.peeking = false; }, 300);
       setLoadingIndicator(false);
       if (state.stageVideo?.isConnected) setTimeout(releaseFrame, SWIPE_MS);
     }
@@ -269,7 +277,7 @@
     if (hostKind() === 'tt') {
       const cards = tiktokCards();
       for (let i = at + dir; i >= 0 && i < cards.length; i += dir) {
-        const video = cards[i].querySelector('video');
+        const video = tiktokMedia(cards[i]);
         if (video) return { video, at: i };
       }
       return null;
@@ -289,7 +297,7 @@
     return video ? { video, at: -1 } : null;
   }
 
-  /** `tries` counts up: the card right after may be a photo post without a video. */
+  /** `tries` counts up: the card right after may be one the site never fills. */
   function askSiteForNext(from, at, dir, tries) {
     if (hostKind() !== 'tt') {
       requestMoreReelsFromSite(from, dir);
@@ -313,9 +321,12 @@
     if (!list) return;
     state.askedAheadAt = Date.now();
     await new Promise((r) => setTimeout(r, SWIPE_MS));
+    state.peeking = true;
     list.scrollTop = list.scrollHeight;
     await new Promise((r) => setTimeout(r, 120));
     syncSiteViewportToVideo(state.stageVideo);
+    // Its answer to the way back takes a moment as well
+    setTimeout(() => { state.peeking = false; }, 300);
   }
 
   async function swipeFeed(dir) {
@@ -345,6 +356,7 @@
         return true;
       } else if (Date.now() - askedAt > 350) {
         holdFrame(from);
+        state.peeking = true;
         tries = (tries % 3) + 1;
         askSiteForNext(from, at, dir, tries);
         askedAt = Date.now();
@@ -366,6 +378,8 @@
         setTimeout(syncDialogVisibility, 100);
       }
       if (ev.target && ev.target.classList && ev.target.classList.contains('vs-stage-video')) {
+        // The arrows of a photo post, or the end of dragging it sideways
+        if (ev.composedPath()[0].closest?.('button') || Date.now() - (ev.target.draggedAt || 0) < 300) return;
         ev.preventDefault();
         ev.stopPropagation();
         ev.stopImmediatePropagation();
@@ -402,6 +416,10 @@
         ev.stopPropagation();
         ev.stopImmediatePropagation();
         navigateFeed(ev.key === 'ArrowDown' ? 1 : -1);
+      } else if (ev.isTrusted && isPhoto(state.stageVideo) && !state.replyOpen && /^Arrow(Left|Right)$/.test(ev.key)) {
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        state.stageVideo.stepPhoto(ev.key === 'ArrowRight' ? 1 : -1);
       }
     },
     true
@@ -416,6 +434,13 @@
       ev.stopPropagation();
       ev.stopImmediatePropagation();
 
+      if (isPhoto(state.stageVideo) && Math.abs(ev.deltaX) > Math.abs(ev.deltaY)) {
+        if (Math.abs(ev.deltaX) >= 8 && Date.now() - state.wheelLastAt > 260) {
+          state.wheelLastAt = Date.now();
+          state.stageVideo.stepPhoto(Math.sign(ev.deltaX));
+        }
+        return;
+      }
       let dy = ev.deltaY;
       if (ev.deltaMode === 1) dy *= 32;
       else if (ev.deltaMode === 2) dy *= window.innerHeight;
