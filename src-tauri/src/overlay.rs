@@ -705,6 +705,8 @@ pub(crate) fn handle_internal_command(app: &AppHandle, source_pane: PaneId, nav_
                 broadcast_flags_to_all(&handle);
                 load_media_async(&handle);
             }
+            // Only the Friends tab may write in the user's name, not whatever page another tab shows
+            "/friends-react" | "/friends-reply" if source_pane != PaneId::Friends => {}
             "/friends-react" => {
                 let (id, emoji) = (q_param("id").unwrap_or_default(), q_param("e").unwrap_or_default());
                 crate::friends_sync::react_async(&handle, id, emoji);
