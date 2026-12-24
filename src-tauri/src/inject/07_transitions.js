@@ -55,7 +55,7 @@
 
     state.stageVideo = nextVideo;
     showCoverWhileLoading(nextVideo);
-    state.userPaused = false;
+    setUserPaused(false);
     state.lastTime = nextVideo.currentTime || 0;
     state.stallTicks = 0;
     if (state.hudEls) {

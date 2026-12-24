@@ -479,7 +479,7 @@ fn ensure_pane_webview(
     let feed = if is_friends || light { FRIENDS_PLAYER_URL } else { platform.feed_url() };
     let url = Url::parse(feed).map_err(|e| format!("Invalid URL: {e}"))?;
     let boot = format!(
-        "window.__VIBESCROLL_INIT__ = {{ panePlatform: {:?}, friendsMode: {}, lightFeed: {}, friendsUnread: {}, visiblePlatforms: {}, activePanes: {}, isAudioOwner: true, aiMode: {}, updateReady: {}, saverMode: {}, skipAds: {}, multiStream: {}, friendsEnabled: {}, autoScroll: {}, unmuteOnShow: {}, alwaysOpen: {}, volume: {}, playbackRate: {}, accentHex: {:?}, language: {:?}, logoDataUri: {:?}, startHidden: {} }};\n{}",
+        "window.__VIBESCROLL_INIT__ = {{ panePlatform: {:?}, friendsMode: {}, lightFeed: {}, friendsUnread: {}, visiblePlatforms: {}, activePanes: {}, isAudioOwner: true, aiMode: {}, updateReady: {}, saverMode: {}, skipAds: {}, clickThrough: {}, multiStream: {}, friendsEnabled: {}, autoScroll: {}, unmuteOnShow: {}, alwaysOpen: {}, volume: {}, playbackRate: {}, accentHex: {:?}, language: {:?}, logoDataUri: {:?}, startHidden: {} }};\n{}",
         if is_friends { "friends" } else { platform.id() },
         is_friends,
         light,
@@ -490,6 +490,7 @@ fn ensure_pane_webview(
         crate::updates::is_ready(app),
         cfg.saver_mode,
         cfg.skip_ads,
+        cfg.click_through,
         cfg.multi_on(),
         cfg.friends_on(),
         cfg.auto_scroll,
@@ -776,7 +777,7 @@ fn sync_js_flags_on_webview(
         "null".to_string()
     };
     let script = format!(
-        "window.__VIBESCROLL__?.syncState({{ visiblePlatforms: {}, activePanes: {}, friendsUnread: {}, friends: {}, isAudioOwner: true, aiMode: {}, updateReady: {}, saverMode: {}, skipAds: {}, multiStream: {}, friendsEnabled: {}, autoScroll: {}, unmuteOnShow: {}, alwaysOpen: {}, {}playbackRate: {}, accentHex: {:?}, language: {:?} }});",
+        "window.__VIBESCROLL__?.syncState({{ visiblePlatforms: {}, activePanes: {}, friendsUnread: {}, friends: {}, isAudioOwner: true, aiMode: {}, updateReady: {}, saverMode: {}, skipAds: {}, clickThrough: {}, multiStream: {}, friendsEnabled: {}, autoScroll: {}, unmuteOnShow: {}, alwaysOpen: {}, {}playbackRate: {}, accentHex: {:?}, language: {:?} }});",
         switcher_json(cfg),
         active_panes_json(active_panes),
         unread,
@@ -785,6 +786,7 @@ fn sync_js_flags_on_webview(
         crate::updates::is_ready(app),
         cfg.saver_mode,
         cfg.skip_ads,
+        cfg.click_through,
         cfg.multi_on(),
         cfg.friends_on(),
         cfg.auto_scroll,

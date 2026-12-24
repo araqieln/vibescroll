@@ -196,3 +196,4 @@
 - **Rationale:** The first version made the whole window see-through for the mouse, so liking, scrolling and even shrinking to the bubble were impossible. Windows can only switch this for a whole window, so a loop follows the cursor and switches in time. The wheel needs the `WH_MOUSE_LL` listener of ADR-013, now also installed in this mode.
 - **Limit:** After moving from a button onto the video, the first 30 ms still belong to the player. The wheel is only taken when the player is kept on top; otherwise another window may lie over it.
 - **Bubble:** 46 instead of 68 pixels, half see-through until the mouse is on it.
+- **Pause button:** Clicking the video cannot pause it in this mode, so the bottom bar shows a pause button, only while the mode is on.

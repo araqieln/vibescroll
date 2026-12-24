@@ -337,6 +337,9 @@
           stroke-linecap: round;
           stroke-linejoin: round;
         }
+        #playBtn svg { fill: currentColor; stroke: none; }
+        #playBtn[data-paused="1"] .ico-pause,
+        #playBtn[data-paused="0"] .ico-play { display: none; }
         #muteBtn[data-muted="1"] .vol-on { display: none; }
         #muteBtn[data-muted="0"] .vol-off { display: none; }
       `
@@ -404,6 +407,13 @@
             svgEl('rect', { x: 3, y: 4, width: 18, height: 16, rx: 3 }),
             svgEl('line', { x1: 9, y1: 4, x2: 9, y2: 20 }),
           ]),
+        ]),
+        domEl('button', { id: 'playBtn', type: 'button', 'data-paused': '0' }, [
+          icon('ico-pause', [
+            svgEl('rect', { x: 6, y: 4, width: 4.5, height: 16, rx: 1.4 }),
+            svgEl('rect', { x: 13.5, y: 4, width: 4.5, height: 16, rx: 1.4 }),
+          ]),
+          icon('ico-play', [svgEl('polygon', { points: '7,4 20,12 7,20' })]),
         ]),
         domEl('button', { id: 'likeBtn', type: 'button', title: 'Like' }, [
           icon(null, [
@@ -498,6 +508,7 @@
     const timeCur = shadow.getElementById('timeCur');
     const timeDur = shadow.getElementById('timeDur');
     const railBtn = shadow.getElementById('railBtn');
+    const playBtn = shadow.getElementById('playBtn');
     const likeBtn = shadow.getElementById('likeBtn');
     const saveBtn = shadow.getElementById('saveBtn');
     const repostBtn = shadow.getElementById('repostBtn');
@@ -530,6 +541,7 @@
       timeCur,
       timeDur,
       railBtn,
+      playBtn,
       likeBtn,
       saveBtn,
       repostBtn,
@@ -624,6 +636,11 @@
     railBtn.addEventListener('click', (ev) => {
       stop(ev);
       setRailOpen(!state.railOpen);
+    });
+
+    playBtn.addEventListener('click', (ev) => {
+      stop(ev);
+      togglePlayPause();
     });
 
     likeBtn.addEventListener('click', (ev) => {

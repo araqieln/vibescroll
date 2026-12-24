@@ -384,6 +384,11 @@
     state.hudEls.refreshBtn.title = tHud('refreshFeed');
     syncMascotMenu();
     state.hudEls.muteBtn.title = tHud('mute');
+    // Clicks on the video go to the window behind in this mode, so pausing needs a button
+    state.hudEls.playBtn.style.display = state.clickThrough ? '' : 'none';
+    state.hudEls.playBtn.title = tHud('playPause');
+    state.hudEls.playBtn.setAttribute('aria-label', tHud('playPause'));
+    state.hudEls.playBtn.dataset.paused = state.userPaused ? '1' : '0';
     if (!state.hudEls.shareCopyBtn.classList.contains('done')) {
       state.hudEls.shareCopyLabel.textContent = tHud('copyLink');
     }

@@ -71,15 +71,20 @@
     }
   }
 
+  function setUserPaused(paused) {
+    state.userPaused = paused;
+    if (state.hudEls) state.hudEls.playBtn.dataset.paused = paused ? '1' : '0';
+  }
+
   function togglePlayPause() {
     const v = state.stageVideo || pickBestVideo();
     if (!v) return;
     if (v.paused) {
-      state.userPaused = false;
+      setUserPaused(false);
       safePlayVideo(v);
       showPlayPauseFx(false);
     } else {
-      state.userPaused = true;
+      setUserPaused(true);
       setLoadingIndicator(false);
       v.pause();
       showPlayPauseFx(true);

@@ -20,7 +20,7 @@
   function resumePlayback(unmute) {
     state.hidden = false;
     state.navigating = false;
-    state.userPaused = false;
+    setUserPaused(false);
     if (typeof unmute === 'boolean') {
       state.unmuteOnShow = unmute;
     }
@@ -355,6 +355,7 @@
       if (typeof patch.updateReady === 'boolean') state.updateReady = patch.updateReady;
       if (typeof patch.saverMode === 'boolean') state.saverMode = patch.saverMode;
       if (typeof patch.skipAds === 'boolean') state.skipAds = patch.skipAds;
+      if (typeof patch.clickThrough === 'boolean') state.clickThrough = patch.clickThrough;
       if (typeof patch.multiStream === 'boolean') state.multiStream = patch.multiStream;
       if (typeof patch.friendsEnabled === 'boolean') state.friendsEnabled = patch.friendsEnabled;
       if (typeof patch.autoScroll === 'boolean') state.autoScroll = patch.autoScroll;
