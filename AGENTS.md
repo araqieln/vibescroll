@@ -10,6 +10,7 @@ VibeScroll is a lightweight desktop overlay (Tauri v2 + native WebView2/WebKit) 
 - **Persistent login:** The overlay WebView always uses an explicit `data_directory` so Instagram/TikTok sessions survive app restarts.
 - **Loopback only:** The built-in HTTP hook server binds strictly to `127.0.0.1` (default port `47821`).
 - **Keep docs in sync:** Update `docs/ARCHITECTURE.md`, `docs/DECISIONS.md`, and `docs/CONSTANTS.md` whenever ports, endpoints, config schema, or window behavior changes.
+- **Check in the running app:** Follow `.claude/skills/verify/SKILL.md` before calling a change done.
 
 ## Project Layout
 - `src-tauri/` — Rust backend (Tauri v2 app, HTTP hook server, overlay lifecycle, tray icon, config persistence)
