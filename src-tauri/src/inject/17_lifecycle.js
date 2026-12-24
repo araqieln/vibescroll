@@ -313,6 +313,12 @@
     globalWheel: (dir) => {
       if (!state.userPaused) navigateFeed(dir >= 0 ? 1 : -1);
     },
+    // Click-through mode: the app asks whether the mouse belongs to the player at this point of the page
+    takesMouse: (fx, fy) => takesMouse(fx * window.innerWidth, fy * window.innerHeight),
+    wheelOver(dir) {
+      if (isReader()) scrollReader(dir);
+      else navigateFeed(dir);
+    },
     setAutoScroll(enabled) {
       state.autoScroll = Boolean(enabled);
       syncHudIcons();

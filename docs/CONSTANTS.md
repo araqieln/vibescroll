@@ -25,7 +25,7 @@
 | `gamepad_button` | empty | `xinput:<mask>` or `joy:<mask>`; short press = next, hold `450` ms = previous |
 | `X_ZOOM` / `X_MEDIA_HEIGHT` | `0.85` / `0.48` | X page scale (set in `overlay.rs` and `13_x.js`, keep both equal); tallest picture as a share of the window |
 | `SHRINK_MS` / `GROW_MS` | `300` / `340` ms | Player to bubble and back (`morph.rs`) |
-| `BUBBLE_DIAMETER` | `68` | Logical pixels of the floating mascot bubble |
+| `DIAMETER` | `46` | Logical pixels of the floating mascot bubble |
 | `friends_live` | `true` | Instagram inbox list stays open off-screen while the player or bubble is on screen |
 | `INSTAGRAM_CHECK_EVERY` / `TIKTOK_CHECK_EVERY` | `300` / `600` s | List checks (Instagram only when `friends_live` is off); `30` min after 3 misses |
 | `COLLECT_TIMEOUT` | `60` s | Upper limit; the collector normally reports when it is done |
@@ -35,8 +35,9 @@
 | `skip_ads` | `true` | Sponsored videos are not shown |
 | `MAX_WAITING_SWIPES` / `MAX_WAIT_MS` | `3` / `4000` ms | Swipes kept in line; longest wait for the next batch |
 | `SWIPE_MS` / `SWIPE_MS_HURRY` | `190` / `110` ms | Slide animation, normal and with swipes waiting |
-| `opacity` / `click_through` | `100` % / `false` | See-through player (`30..=100`); clicks reach the window behind |
-| `IDLE_ALPHA` | `165` of 255 | Bubble without the mouse on it |
+| `opacity` / `click_through` | `100` % / `false` | See-through player (`30..=100`); clicks on the video reach the window behind, buttons and wheel stay with the player |
+| `TICK` | `30` ms | How often click-through mode looks where the cursor is (`click_through.rs`), only while the player is shown |
+| `IDLE_OPACITY` | `0.5` | Bubble without the mouse on it |
 | `TRIM_EVERY` | `4` videos | Memory cleanup on every site, 4 s after the last swipe; after 12 videos in a row 0.9 s are enough. On X: after six screens, 3 s without scrolling |
 | `PARK_EVICT_AFTER` | `20` s | How long the tab left last stays loaded; only one tab does |
 | `SECONDS_PER_PHOTO` | `3.5` | Photo posts move on by themselves; a post lasts at least 7 s |

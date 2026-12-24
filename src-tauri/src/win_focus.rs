@@ -54,6 +54,12 @@ mod imp {
     const GCLP_HBRBACKGROUND: i32 = -10;
 
     #[repr(C)]
+    struct Point {
+        x: i32,
+        y: i32,
+    }
+
+    #[repr(C)]
     struct Rect {
         left: i32,
         top: i32,
@@ -108,6 +114,8 @@ mod imp {
 
     #[link(name = "user32")]
     extern "system" {
+        fn GetCursorPos(point: *mut Point) -> i32;
+        fn GetAsyncKeyState(key: i32) -> i16;
         fn SetClassLongPtrW(hwnd: isize, n_index: i32, dw_new_long: isize) -> isize;
         fn SetWindowLongPtrW(hwnd: isize, n_index: i32, dw_new_long: isize) -> isize;
         fn SetLayeredWindowAttributes(hwnd: isize, key: u32, alpha: u8, flags: u32) -> i32;
@@ -424,12 +432,13 @@ mod imp {
     pub fn set_window_opacity(hwnd: isize, percent: u8, click_through: bool) {
         unsafe {
             let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-            let mut wanted = ex & !(WS_EX_LAYERED | WS_EX_TRANSPARENT);
+            // Passing the mouse on is switched by `click_through.rs`, moment by moment
+            let mut wanted = ex & !WS_EX_LAYERED;
             if percent < 100 || click_through {
                 wanted |= WS_EX_LAYERED;
             }
-            if click_through {
-                wanted |= WS_EX_TRANSPARENT;
+            if !click_through {
+                wanted &= !WS_EX_TRANSPARENT;
             }
             if wanted != ex {
                 SetWindowLongPtrW(hwnd, GWL_EXSTYLE, wanted);
@@ -437,6 +446,25 @@ mod imp {
             if wanted & WS_EX_LAYERED != 0 {
                 SetLayeredWindowAttributes(hwnd, 0, (u32::from(percent) * 255 / 100) as u8, LWA_ALPHA);
             }
+        }
+    }
+
+    pub fn set_mouse_passing(hwnd: isize, passing: bool) {
+        unsafe {
+            let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+            let wanted = if passing { ex | WS_EX_TRANSPARENT } else { ex & !WS_EX_TRANSPARENT };
+            if wanted != ex {
+                SetWindowLongPtrW(hwnd, GWL_EXSTYLE, wanted);
+            }
+        }
+    }
+
+    /// Cursor position on the screen, and whether a main mouse button is held down.
+    pub fn mouse_state() -> ((i32, i32), bool) {
+        let mut at = Point { x: 0, y: 0 };
+        unsafe {
+            GetCursorPos(&mut at);
+            ((at.x, at.y), GetAsyncKeyState(1) < 0 || GetAsyncKeyState(2) < 0)
         }
     }
 
@@ -544,4 +572,4 @@ pub use imp::{
     reassert_topmost_noactivate, window_process_name, window_rect,
 };
 #[cfg(target_os = "windows")]
-pub use imp::set_window_opacity;
+pub use imp::{mouse_state, set_mouse_passing, set_window_opacity};

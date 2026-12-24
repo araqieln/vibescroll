@@ -189,3 +189,10 @@
 - **Date:** 2026-12-23
 - **Decision:** The X page runs at 85 % zoom; our own buttons keep their size. A picture or video taller than 48 % of the window is made narrower until it fits, never cropped. The size is watched, because X opens a post with a placeholder and gives the media its real height later; measuring once missed most of them.
 - **Checked:** In the signed-in feed, 28 videos and 42 picture tiles over 32 steps: none taller than the limit.
+
+## ADR-038: Click-Through Leaves The Buttons Working
+- **Date:** 2026-12-24
+- **Decision:** In click-through mode only the video lets clicks through. Over our own buttons, the site's open windows, sign-in pages and (on X) the site's own buttons the player takes the mouse. The wheel over the player always belongs to it and no longer reaches the window behind.
+- **Rationale:** The first version made the whole window see-through for the mouse, so liking, scrolling and even shrinking to the bubble were impossible. Windows can only switch this for a whole window, so a loop follows the cursor and switches in time. The wheel needs the `WH_MOUSE_LL` listener of ADR-013, now also installed in this mode.
+- **Limit:** After moving from a button onto the video, the first 30 ms still belong to the player. The wheel is only taken when the player is kept on top; otherwise another window may lie over it.
+- **Bubble:** 46 instead of 68 pixels, half see-through until the mouse is on it.

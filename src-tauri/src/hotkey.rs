@@ -114,14 +114,20 @@ fn parse_vk(up: &str) -> Option<u32> {
 #[cfg(target_os = "windows")]
 mod imp {
     use super::*;
-    use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, AtomicU64, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicI32, AtomicIsize, AtomicU32, AtomicU64, Ordering};
 
     const HOTKEY_ID: i32 = 0x5653; // 'VS'
     const WM_HOTKEY: u32 = 0x0312;
     const WM_MOUSEWHEEL: u32 = 0x020A;
     const WH_MOUSE_LL: i32 = 14;
     const WM_APP_REBIND: u32 = 0x8001;
-    const WM_APP_GAME_MODE: u32 = 0x8002;
+    const WM_APP_WHEEL_HOOK: u32 = 0x8002;
+    const WHEEL_NOTCH: i32 = 120;
+    const GWL_EXSTYLE: i32 = -20;
+    const WS_EX_TOPMOST: isize = 0x0000_0008;
+
+    /// Wheel step: direction, and the point it belongs to when it was turned over the player.
+    type WheelStep = (i32, Option<(i32, i32)>);
 
     #[repr(C)]
     #[derive(Clone, Copy)]
@@ -171,6 +177,7 @@ mod imp {
         fn UnhookWindowsHookEx(hhk: isize) -> i32;
         fn CallNextHookEx(hhk: isize, n_code: i32, w_param: usize, l_param: isize) -> isize;
         fn GetWindowRect(hwnd: isize, lp_rect: *mut Rect) -> i32;
+        fn GetWindowLongPtrW(hwnd: isize, index: i32) -> isize;
     }
 
     #[link(name = "kernel32")]
@@ -191,20 +198,29 @@ mod imp {
     static OVERLAY_VISIBLE: AtomicBool = AtomicBool::new(false);
     static OVERLAY_HWND: AtomicIsize = AtomicIsize::new(0);
     static LAST_WHEEL_MS: AtomicU64 = AtomicU64::new(0);
-    static WHEEL_TX: OnceLock<Mutex<Option<mpsc::Sender<i32>>>> = OnceLock::new();
+    /// Touchpads send many small steps; they add up to one notch.
+    static WHEEL_SUM: AtomicI32 = AtomicI32::new(0);
+    static WHEEL_TX: OnceLock<Mutex<Option<mpsc::Sender<WheelStep>>>> = OnceLock::new();
 
     fn pending_slot() -> &'static Mutex<Option<RebindRequest>> {
         PENDING_REBIND.get_or_init(|| Mutex::new(None))
     }
 
-    fn wheel_tx_slot() -> &'static Mutex<Option<mpsc::Sender<i32>>> {
+    fn wheel_tx_slot() -> &'static Mutex<Option<mpsc::Sender<WheelStep>>> {
         WHEEL_TX.get_or_init(|| Mutex::new(None))
+    }
+
+    fn send_wheel(step: WheelStep) {
+        if let Ok(guard) = wheel_tx_slot().try_lock() {
+            if let Some(tx) = guard.as_ref() {
+                let _ = tx.send(step);
+            }
+        }
     }
 
     unsafe extern "system" fn mouse_wheel_proc(n_code: i32, w_param: usize, l_param: isize) -> isize {
         if n_code >= 0
             && w_param == WM_MOUSEWHEEL as usize
-            && GAME_MODE_ENABLED.load(Ordering::Relaxed)
             && OVERLAY_VISIBLE.load(Ordering::Relaxed)
             && l_param != 0
         {
@@ -229,8 +245,25 @@ mod imp {
                     }
                 }
             }
-            if !inside_overlay {
-                let delta = ((info.mouse_data >> 16) & 0xFFFF) as i16;
+            let delta = ((info.mouse_data >> 16) & 0xFFFF) as i16;
+            // Click-through: Windows would scroll the window behind the player instead.
+            // A player that is not kept on top may be covered by another window, so it gets nothing.
+            if inside_overlay
+                && crate::click_through::is_passing()
+                && GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST != 0
+            {
+                let sum = WHEEL_SUM.load(Ordering::Relaxed);
+                // Turning back starts over
+                let sum = i32::from(delta) + if (sum < 0) == (delta < 0) { sum } else { 0 };
+                if sum.abs() >= WHEEL_NOTCH {
+                    send_wheel((if sum < 0 { 1 } else { -1 }, Some((info.pt.x, info.pt.y))));
+                    WHEEL_SUM.store(0, Ordering::Relaxed);
+                } else {
+                    WHEEL_SUM.store(sum, Ordering::Relaxed);
+                }
+                return 1;
+            }
+            if !inside_overlay && GAME_MODE_ENABLED.load(Ordering::Relaxed) {
                 if delta != 0 {
                     let now = GetTickCount64();
                     let prev = LAST_WHEEL_MS.load(Ordering::Relaxed);
@@ -240,11 +273,7 @@ mod imp {
                             .is_ok()
                     {
                         let dir = if delta < 0 { 1 } else { -1 };
-                        if let Ok(guard) = wheel_tx_slot().try_lock() {
-                            if let Some(tx) = guard.as_ref() {
-                                let _ = tx.send(dir);
-                            }
-                        }
+                        send_wheel((dir, None));
                     }
                 }
             }
@@ -259,29 +288,32 @@ mod imp {
         }
     }
 
-    pub fn set_game_mode(enabled: bool) {
-        GAME_MODE_ENABLED.store(enabled, Ordering::SeqCst);
+    pub fn set_wheel_modes(game_mode: bool, click_through: bool) {
+        GAME_MODE_ENABLED.store(game_mode, Ordering::SeqCst);
         let tid = WORKER_TID.load(Ordering::SeqCst);
         if tid != 0 {
             unsafe {
-                PostThreadMessageW(tid, WM_APP_GAME_MODE, usize::from(enabled), 0);
+                PostThreadMessageW(tid, WM_APP_WHEEL_HOOK, usize::from(game_mode || click_through), 0);
             }
         }
     }
 
-    pub fn start_hotkey_service(app: AppHandle, shared: SharedState, initial: &str, initial_game_mode: bool) {
+    pub fn start_hotkey_service(app: AppHandle, shared: SharedState, initial: &str, game_mode: bool, click_through: bool) {
         let initial_label = initial.to_string();
         let initial_parsed = parse_hotkey(initial).ok().flatten();
         let (ready_tx, ready_rx) = mpsc::channel::<u32>();
-        let (wheel_tx, wheel_rx) = mpsc::channel::<i32>();
+        let (wheel_tx, wheel_rx) = mpsc::channel::<WheelStep>();
         *wheel_tx_slot().lock().unwrap_or_else(|e| e.into_inner()) = Some(wheel_tx);
-        GAME_MODE_ENABLED.store(initial_game_mode, Ordering::SeqCst);
+        GAME_MODE_ENABLED.store(game_mode, Ordering::SeqCst);
 
         // Non-blocking worker dispatching global wheel events to the active overlay panes
         let app_for_wheel = app.clone();
         thread::spawn(move || {
-            while let Ok(dir) = wheel_rx.recv() {
-                crate::overlay::global_wheel_async(&app_for_wheel, dir);
+            while let Ok((dir, point)) = wheel_rx.recv() {
+                match point {
+                    Some((x, y)) => crate::overlay::wheel_at(&app_for_wheel, dir, x, y),
+                    None => crate::overlay::global_wheel_async(&app_for_wheel, dir),
+                }
             }
         });
 
@@ -312,7 +344,7 @@ mod imp {
             }
 
             let mut mouse_hook: isize = 0;
-            if initial_game_mode {
+            if game_mode || click_through {
                 mouse_hook = unsafe { SetWindowsHookExW(WH_MOUSE_LL, mouse_wheel_proc, 0, 0) };
             }
 
@@ -336,7 +368,7 @@ mod imp {
                             shared_clone.toggle_boss_hide(&app_clone);
                         });
                     }
-                } else if msg.message == WM_APP_GAME_MODE {
+                } else if msg.message == WM_APP_WHEEL_HOOK {
                     let want = msg.w_param != 0;
                     if want && mouse_hook == 0 {
                         mouse_hook = unsafe { SetWindowsHookExW(WH_MOUSE_LL, mouse_wheel_proc, 0, 0) };
@@ -434,18 +466,19 @@ mod imp {
         _app: AppHandle,
         _shared: SharedState,
         _initial: &str,
-        _initial_game_mode: bool,
+        _game_mode: bool,
+        _click_through: bool,
     ) {
     }
     pub fn update_hotkey(raw: &str) -> Result<(), String> {
         let _ = parse_hotkey(raw)?;
         Ok(())
     }
-    pub fn set_game_mode(_enabled: bool) {}
+    pub fn set_wheel_modes(_game_mode: bool, _click_through: bool) {}
     pub fn set_overlay_state(_visible: bool, _hwnd: isize) {}
 }
 
-pub use imp::{set_game_mode, set_overlay_state, start_hotkey_service, update_hotkey};
+pub use imp::{set_wheel_modes, set_overlay_state, start_hotkey_service, update_hotkey};
 
 #[cfg(test)]
 mod tests {

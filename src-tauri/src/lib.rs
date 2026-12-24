@@ -1,5 +1,7 @@
 mod ai_tools;
 mod bubble;
+#[cfg(target_os = "windows")]
+mod click_through;
 mod config;
 mod friends;
 mod friends_sync;
@@ -58,8 +60,8 @@ async fn save_config(
         *c = clean_incoming.clone();
     })?;
 
-    if prev.game_mode != clean.game_mode {
-        hotkey::set_game_mode(clean.game_mode);
+    if (prev.game_mode, prev.click_through) != (clean.game_mode, clean.click_through) {
+        hotkey::set_wheel_modes(clean.game_mode, clean.click_through);
     }
 
     if (prev.volume - clean.volume).abs() > 0.001 {
@@ -431,7 +433,7 @@ pub fn run() {
             }
             let port = cfg.port;
             let initial_hotkey = cfg.hotkey.clone();
-            let initial_game_mode = cfg.game_mode;
+            let (game_mode, click_through) = (cfg.game_mode, cfg.click_through);
             let onboarded = cfg.onboarded;
             let shared = SharedState::new(cfg);
             let friends_store = FriendsStore::new(app.handle());
@@ -452,8 +454,11 @@ pub fn run() {
                 app.handle().clone(),
                 shared.clone(),
                 &initial_hotkey,
-                initial_game_mode,
+                game_mode,
+                click_through,
             );
+            #[cfg(target_os = "windows")]
+            click_through::start(app.handle());
             gamepad::start_gamepad_service(app.handle().clone(), shared.clone());
             friends_sync::start_watch(app.handle());
             updates::start_update_checks(app.handle());

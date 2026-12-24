@@ -13,9 +13,9 @@ pub struct BubbleRect {
 }
 
 /// Logical diameter.
-pub const DIAMETER: f64 = 68.0;
+pub const DIAMETER: f64 = 46.0;
 /// The bubble stays a little see-through until the mouse is on it.
-pub const IDLE_OPACITY: f32 = 0.65;
+pub const IDLE_OPACITY: f32 = 0.5;
 
 /// Renders the bubble as premultiplied BGRA (`size * size * 4` bytes).
 /// `logo` is straight RGBA, `logo_side` pixels wide and high.

@@ -1298,6 +1298,25 @@ pub fn global_wheel_async(app: &AppHandle, direction: i32) {
     eval_step_async(app, "globalWheel", direction);
 }
 
+/// The page under a point on the screen, and where in that page it is (0 to 1 in both directions).
+pub fn pane_at(app: &AppHandle, x: i32, y: i32) -> Option<(Webview, f64, f64)> {
+    let origin = app.get_window(OVERLAY_LABEL)?.inner_position().ok()?;
+    app.state::<SharedState>().get_active_panes().into_iter().find_map(|pane| {
+        let wv = get_pane_webview(app, pane)?;
+        let (at, size) = (wv.position().ok()?, wv.size().ok()?);
+        let fx = f64::from(x - origin.x - at.x) / f64::from(size.width.max(1));
+        let fy = f64::from(y - origin.y - at.y) / f64::from(size.height.max(1));
+        ((0.0..1.0).contains(&fx) && (0.0..1.0).contains(&fy)).then_some((wv, fx, fy))
+    })
+}
+
+/// Click-through mode: a wheel step over the player, which Windows does not deliver to it.
+pub fn wheel_at(app: &AppHandle, direction: i32, x: i32, y: i32) {
+    if let Some((wv, _, _)) = pane_at(app, x, y) {
+        let _ = wv.eval(format!("window.__VIBESCROLL__?.wheelOver({direction});"));
+    }
+}
+
 fn eval_step_async(app: &AppHandle, method: &'static str, direction: i32) {
     let app_handle = app.clone();
     let dir = if direction >= 0 { 1 } else { -1 };

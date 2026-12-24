@@ -64,7 +64,8 @@ User / Global Boss-Key (Win32 RegisterHotKey) / Optional AI Harness Hooks
 - `src-tauri/src/morph.rs` — The player turning into the bubble and back: a picture of the player in a click-through layered window; the real window appears underneath once its page has drawn itself.
 - `src-tauri/src/light.rs` + `light_collect.js` — Saver mode's light feed: opens the site off-screen for a few seconds, reads its video lists, closes it, and feeds the direct addresses to the Friends player. What is left waits in `light.json`.
 - `src-tauri/src/friends.rs` — Decides which DM videos are new, watched or history, holds the queue of the current visit and the badge count, saves all of it in `friends.json`.
-- `src-tauri/src/hotkey.rs` — Dedicated Win32 `RegisterHotKey` worker thread with dynamic rebinding plus optional on-demand `WH_MOUSE_LL` Game Mode wheel controller.
+- `src-tauri/src/click_through.rs` — Click-through mode: asks the page under the cursor (`takesMouse` in `02_page.js`) and switches the window between passing the mouse on and taking it.
+- `src-tauri/src/hotkey.rs` — Dedicated Win32 `RegisterHotKey` worker thread with dynamic rebinding plus an on-demand `WH_MOUSE_LL` wheel listener for Game Mode and click-through mode.
 - `src-tauri/src/server.rs` — Hardened loopback `tiny_http` server (`/busy`, `/idle`, `/status`, `/friends/status`, `/friends/refresh`) + duplicate-launch forwarding.
 - `src-tauri/src/state.rs` — Single `wants_overlay` authority, atomic `mutate_config`, multi-pane coordinator (`PaneId`), `boss_hidden` toggle, and Free/AI watchdog.
 - `src-tauri/src/win_focus.rs` — Pure Win32 FFI for borderless dark chrome (`WS_POPUP`, zero white edge), harness detection, Alt+Tab filtering, focus-safe `SetWindowPos(HWND_TOPMOST, SWP_NOACTIVATE)`, and D3D exclusive fullscreen detection.

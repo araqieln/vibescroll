@@ -65,6 +65,15 @@
     }
   }
 
+  /** One wheel notch. Quick turns add up instead of cutting each other's smooth scroll short. */
+  function scrollReader(dir) {
+    const now = Date.now();
+    const from = now - state.wheelLastAt < 250 ? state.readerTarget : window.scrollY;
+    state.wheelLastAt = now;
+    state.readerTarget = Math.max(0, from + dir * 120);
+    window.scrollTo({ top: state.readerTarget, behavior: 'smooth' });
+  }
+
   function findRail() {
     return document.querySelector('header[role="banner"]');
   }
