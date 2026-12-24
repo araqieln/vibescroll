@@ -79,6 +79,7 @@ On first launch, VibeScroll opens the **Account Setup** screen:
 | **Multi-Monitor Picker** | Click any corner of any monitor in the to-scale map in **Settings → Player**. Handles mixed DPI, portrait monitors and unplugged screens. |
 | **Saver Mode** | Reels and TikTok play in a light player that keeps the site closed: about 280 MB instead of 520 to 800. No likes, saves or comments there, and the site does not learn from what you watch. Shorts and X keep their own page. Shrinking to the bubble leaves about 4 MB. |
 | **See-Through Player** | Set the opacity from 30 to 100 percent, and let clicks reach the window behind the player. |
+| **Click-Through** | Optional: clicks on the video go to the game or window behind. The buttons and the mouse wheel stay with the player, and the bottom bar gets a pause button while this is on. |
 | **Floating Mascot Bubble** | The mascot button in the top right corner shrinks the player to a small icon. Drag it anywhere; click it and the player grows back in the nearest corner. |
 | **Game Controller** | Assign one controller button in Settings: press for the next video, hold for the previous one. The game receives the button too, so pick one it does not use. |
 | **X Feed** | A fourth tab for reading your own X feed in the same small window, with X's own reply, repost and like buttons. X's menu slides in from the left. Links open in your browser. |
@@ -127,7 +128,7 @@ Codex asks for approval once: type `/hooks` in Codex. The Python scripts in [`ho
 - **Loopback-only & CSRF-hardened:** The optional hook server binds strictly to `127.0.0.1`, validates `Host` (`127.0.0.1` / `localhost`), rejects browser `Origin` headers (`403`), and enforces `POST` on state-changing routes (`405` on `GET`).
 - **Isolated IPC:** Only the local Settings window has Tauri IPC access; external video sites inside player panes have zero access to native commands.
 - **Local-only storage:** Cookies, sessions, `friends.json` (videos friends sent, with sender names), `light.json` (videos waiting in saver mode), and atomic `config.json` stay strictly in your OS app-data directories (`%LOCALAPPDATA%\dev.vibescroll.app` and `%APPDATA%\dev.vibescroll.app`).
-- **On-demand input hooks:** Global hide/show uses standard Win32 `RegisterHotKey` (never `WH_KEYBOARD_LL`); Game Mode installs its `WH_MOUSE_LL` scroll listener only while explicitly enabled in Settings and unhooks it immediately when turned off.
+- **On-demand input hooks:** Global hide/show uses standard Win32 `RegisterHotKey` (never `WH_KEYBOARD_LL`); Game Mode and Click-Through install a `WH_MOUSE_LL` scroll listener only while one of them is switched on in Settings.
 - **Zero telemetry:** No analytics, no tracking, no backend of ours. The installed version asks GitHub once a day whether a newer release exists; copies built from source do not.
 - **Signed updates:** An update is installed only if it was signed with the project's private key.
 
