@@ -204,12 +204,16 @@
       window.scrollBy({ top: Math.sign(direction || 1) * window.innerHeight * 0.8, behavior: 'smooth' });
       return;
     }
-    // The video repeats while a reply is being written
-    if (state.navigating || state.hidden || state.replyOpen || hasOpenSiteDialog()) return;
+    if (state.navigating || state.hidden || hasOpenSiteDialog()) return;
     const dir = direction >= 0 ? 1 : -1;
-    if (state.friendsMode || state.lightFeed) {
+    if (state.friendsMode) {
+      // An opened video repeats; the next one is chosen in the conversation
+      if (isChatPage()) scrollChat(dir);
+      return;
+    }
+    if (state.lightFeed) {
       beginSwipe(dir);
-      navigateFriends(dir);
+      navigateLight(dir);
       return;
     }
     // Turning around drops what was still waiting in the other direction
@@ -413,7 +417,7 @@
       if (
         ev.isTrusted &&
         !isAuthOrGatePage() &&
-        (state.stageVideo || state.friendsEnded) &&
+        (state.stageVideo || state.lightEnded) &&
         !hasOpenSiteDialog() &&
         (ev.key === 'ArrowDown' || ev.key === 'ArrowUp')
       ) {
@@ -421,7 +425,7 @@
         ev.stopPropagation();
         ev.stopImmediatePropagation();
         navigateFeed(ev.key === 'ArrowDown' ? 1 : -1);
-      } else if (ev.isTrusted && isPhoto(state.stageVideo) && !state.replyOpen && /^Arrow(Left|Right)$/.test(ev.key)) {
+      } else if (ev.isTrusted && isPhoto(state.stageVideo) && /^Arrow(Left|Right)$/.test(ev.key)) {
         ev.preventDefault();
         ev.stopImmediatePropagation();
         state.stageVideo.stepPhoto(ev.key === 'ArrowRight' ? 1 : -1);
@@ -433,7 +437,7 @@
   document.addEventListener(
     'wheel',
     (ev) => {
-      if (isAuthOrGatePage() || !(state.stageVideo || state.friendsEnded) || hasOpenSiteDialog()) return;
+      if (isAuthOrGatePage() || !(state.stageVideo || state.lightEnded) || hasOpenSiteDialog()) return;
       // Block native site wheel handlers completely so a single notch never double-skips
       ev.preventDefault();
       ev.stopPropagation();

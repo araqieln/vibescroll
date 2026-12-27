@@ -24,7 +24,7 @@ Watching Reels, TikTok, or Shorts on desktop usually means heavy browser tabs fu
 
 VibeScroll gives you a dedicated native desktop mini-player:
 - **Clean full-bleed vertical video** — strips sidebars, nav chrome, and feed clutter automatically while leaving login & 2FA screens untouched, with YouTube-style center Play/Pause animations and a perceptual volume curve.
-- **Friends tab (`👥`)**: plays the videos and photo posts friends sent you on Instagram and TikTok, one after the other, without loading screens. You can react with an emoji or write a reply, and it goes to the exact message. A red badge shows new ones; watched ones do not come back.
+- **Friends tab (`👥`)**: your Instagram and TikTok messages inside the player. A video a friend sent opens on the whole pane, `Esc` leads back to the conversation, and a red badge shows new ones.
 - **X tab**: your own feed for reading, with X's like, repost and reply buttons.
 - **Interactive Comments Drawer (`💬`)** — hover the Like button and click the comment count to open a sleek bottom-sheet comments drawer across Instagram Reels, TikTok, and YouTube Shorts.
 - **Multi-Stream Split View (1x / 2x / 3x)** — hover any inactive platform tab (or Friends) in the top bar and click **`+`** to stream two or three feeds side-by-side simultaneously, each scrolling and playing audio independently. Hover and click **`−`** to shrink back to 1 pane.
@@ -72,7 +72,7 @@ On first launch, VibeScroll opens the **Account Setup** screen:
 
 | Feature | Details |
 |---|---|
-| **Friends Tab** | The green **`👥`** tab plays up to 50 videos and photo posts friends sent on Instagram and TikTok, group chats included and your own left out. Send ❤️ 😂 👍 or a written reply to the exact message, or open the original post to like and comment. A video counts as watched after 3 seconds. New Instagram videos light the red badge within seconds (this keeps the inbox open, about 100 MB; can be switched off), TikTok is checked every 10 minutes. |
+| **Friends Tab** | The green **`👥`** tab opens the message page of Instagram or TikTok; two buttons on the left switch between them. Reading, replying and reacting work as on the site. A shared video fills the pane and repeats; **`‹ Back to chat`** or `Esc` returns. New Instagram videos light the red badge within seconds (this keeps the inbox open, about 100 MB; can be switched off), TikTok is checked every 10 minutes. The badge only reads the message list and never opens a conversation. |
 | **Interactive Comments Drawer** | Hover the Like button and click the **💬** comment count to slide up a clean full-width bottom-sheet comments drawer on Instagram Reels, TikTok, and YouTube Shorts. |
 | **Multi-Stream Split View** | Hover any platform tab (or Friends) and click **`+`** to watch up to **3 streams simultaneously side-by-side** in one unified host window (`Window::add_child`), each scrolling and playing audio independently with per-pane volume/mute controls. |
 | **Game Mode (Global Wheel)** | Optional toggle in **Settings → Controls** lets your mouse scroll wheel skip forward/back from anywhere on screen without moving the cursor onto VibeScroll (zero hook overhead when disabled). Pausing the video pauses the wheel too. |
@@ -83,8 +83,7 @@ On first launch, VibeScroll opens the **Account Setup** screen:
 | **Floating Mascot Bubble** | The mascot button in the top right corner shrinks the player to a small icon. Drag it anywhere; click it and the player grows back in the nearest corner. |
 | **Game Controller** | Assign one controller button in Settings: press for the next video, hold for the previous one. The game receives the button too, so pick one it does not use. |
 | **X Feed** | A fourth tab for reading your own X feed in the same small window, with X's own reply, repost and like buttons. X's menu slides in from the left. Links open in your browser. |
-| **Photo Posts** | TikTok photo posts play like a video: pictures change by themselves with the post's music; arrows, `←` / `→`, sideways scrolling or dragging change them by hand. Works in Friends too. |
-| **Reply to Friends** | The arrow next to the emojis in Friends turns the pill into a text field; the text goes out as a reply to the exact message with the video. |
+| **Photo Posts** | TikTok photo posts play like a video: pictures change by themselves with the post's music; arrows, `←` / `→`, sideways scrolling or dragging change them by hand. |
 | **Skip Ads** | Sponsored videos in all three feeds are passed over. Can be switched off in Settings. |
 | **Refresh & Quit** | The bottom bar has a refresh button (brand-new feed behind the loading screen). Quit sits in the mascot menu, takes two clicks, and harness hooks respect it. |
 | **Mascot Menu** | Only the mascot is visible in the top right corner. Click it to shrink the player; hover it to unfold Settings, auto-scroll, the AI lock, hide and quit. |
@@ -127,7 +126,7 @@ Codex asks for approval once: type `/hooks` in Codex. The Python scripts in [`ho
 
 - **Loopback-only & CSRF-hardened:** The optional hook server binds strictly to `127.0.0.1`, validates `Host` (`127.0.0.1` / `localhost`), rejects browser `Origin` headers (`403`), and enforces `POST` on state-changing routes (`405` on `GET`).
 - **Isolated IPC:** Only the local Settings window has Tauri IPC access; external video sites inside player panes have zero access to native commands.
-- **Local-only storage:** Cookies, sessions, `friends.json` (videos friends sent, with sender names), `light.json` (videos waiting in saver mode), and atomic `config.json` stay strictly in your OS app-data directories (`%LOCALAPPDATA%\dev.vibescroll.app` and `%APPDATA%\dev.vibescroll.app`).
+- **Local-only storage:** Cookies, sessions, `friends.json` (one-way hashes of message rows already seen, no names or texts), `light.json` (videos waiting in saver mode), and atomic `config.json` stay strictly in your OS app-data directories (`%LOCALAPPDATA%\dev.vibescroll.app` and `%APPDATA%\dev.vibescroll.app`).
 - **On-demand input hooks:** Global hide/show uses standard Win32 `RegisterHotKey` (never `WH_KEYBOARD_LL`); Game Mode and Click-Through install a `WH_MOUSE_LL` scroll listener only while one of them is switched on in Settings.
 - **Zero telemetry:** No analytics, no tracking, no backend of ours. The installed version asks GitHub once a day whether a newer release exists; copies built from source do not.
 - **Signed updates:** An update is installed only if it was signed with the project's private key.

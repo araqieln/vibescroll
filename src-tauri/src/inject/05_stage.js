@@ -84,7 +84,7 @@
   // Keep Instagram/TikTok's IntersectionObserver locked onto the exact staged video
   // by centering its non-fixed parent reel card in the underlying feed viewport.
   function syncSiteViewportToVideo(video) {
-    if (!video || !video.isConnected || hostKind() === 'yt' || hostKind() === 'fr') return;
+    if (!video || !video.isConnected || hostKind() === 'yt' || hostKind() === 'fr' || state.friendsMode) return;
     let anchor = video.parentElement;
     for (let i = 0; i < 8 && anchor && anchor !== document.body; i++) {
       const cs = getComputedStyle(anchor);
@@ -111,19 +111,19 @@
     const hudHost = document.getElementById('vibescroll-hud-host');
     const topHost = document.getElementById('vibescroll-top-host');
     const splashHost = document.getElementById('vibescroll-splash-host');
-    const friendsBadge = document.getElementById('vibescroll-friends-badge');
+    const chatsHost = document.getElementById('vibescroll-chats-host');
     const backHost = document.getElementById('vibescroll-back-host');
     const playFx = document.getElementById('vibescroll-play-fx');
     const loader = document.getElementById('vibescroll-loader');
-    const friendsEnd = document.getElementById('vibescroll-friends-end');
-    if (friendsEnd) keepNodes.add(friendsEnd);
+    const lightEndHost = document.getElementById('vibescroll-light-end');
+    if (lightEndHost) keepNodes.add(lightEndHost);
     const heldFrame = document.getElementById('vibescroll-held-frame');
     if (heldFrame) keepNodes.add(heldFrame);
     if (hudHost) keepNodes.add(hudHost);
     if (topHost) keepNodes.add(topHost);
     if (state.menuHost) keepNodes.add(state.menuHost);
     if (splashHost) keepNodes.add(splashHost);
-    if (friendsBadge) keepNodes.add(friendsBadge);
+    if (chatsHost) keepNodes.add(chatsHost);
     if (backHost) keepNodes.add(backHost);
     if (playFx) keepNodes.add(playFx);
     if (loader) keepNodes.add(loader);
@@ -149,7 +149,7 @@
         node === hudHost ||
         node === topHost ||
         node === splashHost ||
-        node === friendsBadge ||
+        node === chatsHost ||
         node === backHost ||
         node === playFx ||
         node === loader
@@ -215,7 +215,8 @@
   }
 
   function preloadNeighborVideos(current) {
-    if (hostKind() === 'fr') return; // loadFriendsAround does it
+    if (state.friendsMode) return; // only the opened video plays
+    if (hostKind() === 'fr') return; // loadLightAround does it
     const videos = Array.from(document.querySelectorAll('video'));
     const idx = videos.indexOf(current);
     if (idx < 0) return;
@@ -229,7 +230,7 @@
   }
 
   function pickBestVideo() {
-    if (isReader()) return null;
+    if (isReader() || isChatPage()) return null;
     if (hostKind() === 'yt') {
       const ytActive =
         document.querySelector('ytd-reel-video-renderer[is-active] video.html5-main-video') ||

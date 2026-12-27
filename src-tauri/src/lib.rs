@@ -479,12 +479,6 @@ pub fn run() {
             } else {
                 // Standard launch: jump straight into the standalone shorts player
                 shared.manual_show(app.handle(), true);
-                // Learn once what is already in the chats; later starts have nothing to do here
-                let sync_handle = app.handle().clone();
-                thread::spawn(move || {
-                    thread::sleep(std::time::Duration::from_secs(20));
-                    friends_sync::collect_async(&sync_handle, friends_sync::Collect::Noticed);
-                });
             }
 
             Ok(())

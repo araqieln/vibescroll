@@ -237,7 +237,7 @@
   }
 
   function syncDialogVisibility() {
-    if (!document.documentElement || isReader()) return;
+    if (!document.documentElement || isReader() || state.friendsMode) return;
     const dialogOpen = hasOpenSiteDialog();
     const backHost = ensureDialogBackButton();
     if (backHost) {
@@ -263,10 +263,6 @@
     const topHost = document.getElementById('vibescroll-top-host');
     if (topHost) {
       topHost.style.display = dialogOpen ? 'none' : 'block';
-    }
-    const friendsBadge = document.getElementById('vibescroll-friends-badge');
-    if (friendsBadge && state.friendsMode) {
-      friendsBadge.style.display = dialogOpen ? 'none' : 'block';
     }
 
     if (dialogOpen) {

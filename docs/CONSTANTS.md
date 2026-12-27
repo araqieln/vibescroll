@@ -29,9 +29,7 @@
 | `friends_live` | `true` | Instagram inbox list stays open off-screen while the player or bubble is on screen |
 | `INSTAGRAM_CHECK_EVERY` / `TIKTOK_CHECK_EVERY` | `300` / `600` s | List checks (Instagram only when `friends_live` is off); `30` min after 3 misses |
 | `COLLECT_TIMEOUT` | `60` s | Upper limit; the collector normally reports when it is done |
-| watched after | `3` s or half the video | Friends videos |
-| `MEDIA_AHEAD` | `8` | Friends videos whose direct address is fetched ahead; the player preloads 2 ahead and 1 behind |
-| `REACTIONS` | ❤️ 😂 👍 | Offered by both Instagram and TikTok (`friends_sync.rs` and `13_friends.js`) |
+| `CHAT_ZOOM` | `0.75` | Scale of the message pages (set in `overlay.rs` and `13_chats.js`, keep both equal); the strip above them is `68px` in `03_stage_css.js` |
 | `skip_ads` | `true` | Sponsored videos are not shown |
 | `MAX_WAITING_SWIPES` / `MAX_WAIT_MS` | `3` / `4000` ms | Swipes kept in line; longest wait for the next batch |
 | `SWIPE_MS` / `SWIPE_MS_HURRY` | `190` / `110` ms | Slide animation, normal and with swipes waiting |
@@ -41,7 +39,6 @@
 | `TRIM_EVERY` | `4` videos | Memory cleanup on every site, 4 s after the last swipe; after 12 videos in a row 0.9 s are enough. On X: after six screens, 3 s without scrolling |
 | `PARK_EVICT_AFTER` | `20` s | How long the tab left last stays loaded; only one tab does |
 | `SECONDS_PER_PHOTO` | `3.5` | Photo posts move on by themselves; a post lasts at least 7 s |
-| `MAX_REPLY_CHARS` | `500` | Written reply in Friends (`friends_sync.rs` and the box in `13_friends.js`) |
 | `MAX_SEEN` | `3000` | YouTube Shorts remembered as played, in the page's own storage |
 | `UNASKED_DIALOG_MS` | `1500` | A window the site opens by itself counts only after this long |
 | `CHECK_EVERY` | `24` h | Update check on GitHub, first one `30` s after start; installed copies only |

@@ -27,7 +27,7 @@
   }
 
   function transitionToVideo(nextVideo, direction, animate, rapidSwipe) {
-    if (isReader()) return;
+    if (isReader() || isChatPage()) return;
     if (!nextVideo || !nextVideo.isConnected || isAuthOrGatePage()) {
       clearStage();
       return;
@@ -140,12 +140,13 @@
 
   function refreshStageIfNeeded() {
     if (isReader()) return;
+    if (isChatPage() && !isAuthOrGatePage()) return; // maintainChats clears it
     if (isAuthOrGatePage()) {
       clearStage();
       dismissSplash(true);
       return;
     }
-    if (state.animating || isFriendsPlayer()) return;
+    if (state.animating || isLightPlayer()) return;
     if (isPhoto(state.stageVideo) && state.stageVideo.isConnected) return;
     if (
       state.stageVideo &&

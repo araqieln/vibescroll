@@ -26,6 +26,7 @@
 - [x] Game Mode wheel stops while the video is paused
 - [x] Feed refresh button, complete quit, Desktop/Start Menu shortcuts
 - [x] Automatic Instagram check for the Friends badge
+- [x] Friends shows the sites' own message pages (replaces its own player, reactions and replies)
 - [x] In-app updates from GitHub Releases
 - [x] `Setup.exe` installer; AI tools connect from Settings or the installer without Python
 

@@ -138,7 +138,7 @@
         ev.stopImmediatePropagation();
         if (state.navigating) return;
         if (isFriendsMe) {
-          window.location.href = 'https://vibescroll.internal/friends-refresh';
+          openChats(chatSite() || CHAT_SITES[0]);
           return;
         }
         pauseAndMute();
@@ -400,14 +400,21 @@
     // The player shows only what works without the site's page
     const isPlayer = hostKind() === 'fr';
     state.hudEls.likeBtn.style.display = isPlayer ? 'none' : '';
-    state.hudEls.postBtn.style.display = isPlayer && !state.lightFeed ? '' : 'none';
-    state.hudEls.postBtn.title = tHud('friendsPost');
     state.hudEls.shareDmBtn.style.display = isPlayer ? 'none' : '';
     state.hudEls.saveBtn.style.display = isYt || isPlayer ? 'none' : '';
     state.hudEls.repostBtn.style.display = isTt ? '' : 'none';
     state.hudEls.shareBtn.style.display = isYt ? 'none' : '';
     if (isYt) {
       setShareOpen(false);
+    }
+
+    if (state.friendsMode) {
+      // Everything else is done on the message page
+      const { playBtn, speedBtn, volGroup, autoBtn, dock } = state.hudEls;
+      for (const el of dock.children) {
+        if (![playBtn, speedBtn, volGroup].includes(el)) el.style.display = 'none';
+      }
+      autoBtn.style.display = 'none';
     }
 
     if (isReader()) {

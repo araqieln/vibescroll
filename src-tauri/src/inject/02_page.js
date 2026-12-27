@@ -1,5 +1,5 @@
   function hostKind() {
-    if (isFriendsPlayer()) return 'fr';
+    if (isLightPlayer()) return 'fr';
     const h = location.hostname.toLowerCase();
     if (h.includes('instagram.com')) return 'ig';
     if (h.includes('tiktok.com')) return 'tt';
@@ -102,6 +102,8 @@
   const UNASKED_DIALOG_MS = 1500;
 
   function hasOpenSiteDialog() {
+    // The message page and the video on top of it are such windows themselves
+    if (state.friendsMode) return false;
     if (Date.now() < state.dmGraceUntil) return true;
     if (!findSiteDialog()) {
       state.dialogSeenAt = 0;
@@ -165,18 +167,18 @@
   }
 
   // Our own buttons. The loading screen, the play sign and the feed itself let clicks through.
-  const MOUSE_HOSTS = ['vibescroll-top-host', 'vibescroll-hud-host', 'vibescroll-menu-host', 'vibescroll-back-host', 'vibescroll-friends-badge'];
+  const MOUSE_HOSTS = ['vibescroll-top-host', 'vibescroll-hud-host', 'vibescroll-menu-host', 'vibescroll-back-host', 'vibescroll-chats-host'];
   const PRESSABLE = 'a, button, input, textarea, [role="button"], [role="menuitem"], [contenteditable="true"]';
 
   /** Click-through mode: true where the player needs the mouse itself, false where it goes to the window behind. */
   function takesMouse(x, y) {
     // Signing in, writing, and anything that opened over the feed need the whole pane
-    if (isAuthOrGatePage() || state.replyOpen || state.shareOpen || state.railOpen) return true;
+    if (isAuthOrGatePage() || state.friendsMode || state.shareOpen || state.railOpen) return true;
     if (hasOpenSiteDialog() || document.documentElement.classList.contains('vs-covered')) return true;
     const el = document.elementFromPoint(x, y);
     if (!el) return false;
     if (MOUSE_HOSTS.includes(el.id)) return true;
-    if (el.id === 'vibescroll-friends-end') return Boolean(el.shadowRoot.elementFromPoint(x, y)?.closest('button'));
+    if (el.id === 'vibescroll-light-end') return Boolean(el.shadowRoot.elementFromPoint(x, y)?.closest('button'));
     // On X the site's own buttons are the ones being used
     return isReader() && Boolean(el.closest(PRESSABLE));
   }

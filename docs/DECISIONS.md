@@ -98,7 +98,7 @@
 - **Checked:** On 2026-12-22 a separately named test build updated itself from 0.4.0 to 0.4.1 and reopened Settings; a download with the wrong signature was refused.
 
 ## ADR-022: Friends Remembers, And Watching Counts As Watched
-- **Date:** 2026-12-23. Replaces ADR-016.
+- **Date:** 2026-12-23. Replaces ADR-016. Replaced by ADR-040.
 - **Decision:** Videos are saved in `friends.json`. New means newer than the last known video of the same conversation, or in an unread conversation never read before; everything else is history. Playing for 3 s or half its length marks a video as watched. The Instagram inbox list stays open off-screen and reports changes; TikTok's list is checked every 10 minutes. Conversations are opened only when the user opens or refreshes Friends, and once per platform at the start.
 - **Rationale:** Before, only a button marked videos as watched, the list was rebuilt from old chats on every start, the badge was cleared before collecting, and collecting was cut off after 16 s, so a video could vanish unseen.
 - **Cost:** The open inbox list uses memory and may show the user as online, so it can be switched off. Off means a check every 5 minutes.
@@ -110,7 +110,7 @@
 - **Rationale:** The app itself uses 4 MB; the sites' pages use the rest in any language. Measured signed out in a headless Chromium, two runs each, 15 swipes: desktop YouTube 636 and 589 MB, mobile YouTube 586 and 571 MB. Blocking ads, statistics and thumbnails did not lower memory. About 5 % does not justify writing every like, comment and navigation adapter again.
 
 ## ADR-024: Friends Has Its Own Player
-- **Date:** 2026-12-23. Replaces the two alternating site pages for Friends.
+- **Date:** 2026-12-23. Replaces the two alternating site pages for Friends. Replaced by ADR-040.
 - **Decision:** Friends plays the video files directly on one nearly empty page (`tiktok.com/robots.txt`, because TikTok's video server only answers its own site). Addresses come from Instagram's media request, or from TikTok's normal video page, and are kept until they expire. The original post opens in the same pane for likes and comments. Three emojis put a reaction on the exact message; one click sends once and is never repeated by the app.
 - **Rationale:** A full Instagram or TikTok page per video caused a loading screen on every swipe. TikTok's item request refuses repeated use, so its pages are opened one after the other instead of working around that.
 - **Checked:** With a real account: next video plays about 40 ms after the swipe on both sites, 229 MB in total while in Friends. TikTok chats gave 20 videos where the old reader found none. Reactions were only sent to stand-in pages.
@@ -145,7 +145,7 @@
 - **Rationale:** Everything else (swiping, progress bar, auto-scroll, volume, watched marks) works unchanged. Before, photo posts were passed over in the feed and counted as "gone" in Friends. TikTok also forwards some shared posts to another number, so the number asked for travels behind `#`.
 
 ## ADR-030: Written Replies In Friends
-- **Date:** 2026-12-23
+- **Date:** 2026-12-23 Replaced by ADR-040.
 - **Decision:** The text is sent from an off-screen chat page as a reply that quotes the message with the video. If the quote does not appear, nothing is sent. A second way of sending is tried only while the text is still in the field, so it cannot go out twice. A failed text stays in the box.
 - **Checked:** Five stand-in chats (normal, Enter ignored, sending impossible, no quote, TikTok), and typing plus Enter in the two editors the sites use (Lexical, Draft.js; the latter only takes pasted text in the background). In the real chats only the reply button was pressed; no text was typed or sent.
 
@@ -204,3 +204,12 @@
 - **Fit:** A video that would lose more than about 13 % of its width in the pane is shown whole with black bars (wide, square, 4:5). Before, only the Friends player did this.
 - **Light feed:** Refresh during a running collection left the list empty for good ("Could not get a video"), because the old collection had already handed out its videos. Refresh now ends it and a new one follows; an empty result is tried twice, and the page repeats its first message if no answer comes.
 - **Checked:** Signed in: the server sent 3 ads, the page received 0 and none was shown. A 16:9 and a 4:5 reel were shown whole. Refresh in saver mode on TikTok failed for 12 s before the change and brought 24 videos after it.
+
+## ADR-040: Friends Is The Sites' Own Message Page
+- **Date:** 2026-12-27. Replaces ADR-022, ADR-024 and ADR-030.
+- **Decision:** The Friends tab opens `instagram.com/direct/inbox` or `tiktok.com/messages` in the pane, at 75 % zoom. We add a strip for the tabs, a choice of site, a narrow list on TikTok, and put an opened video on the whole pane with a way back. Reading conversations in the background, the own queue, direct video addresses, reactions and replies are gone (about 1,700 lines). The red badge still comes from reading the message lists only.
+- **Rationale:** A friend of the owner saw frozen videos and videos they had already watched. The app could not know what was watched on a phone and guessed; a video whose address could not be fetched stayed on screen without a message or a new try. On the site's own page there is nothing to guess or to fetch.
+- **Price:** No swiping from one friend's video to the next, more memory than the empty player page, and an opened conversation counts as seen, as on the site.
+- **Saver mode** keeps the direct player, now called light player (`13_light.js`).
+- **Privacy:** `friends.json` no longer holds names and links; an old file is emptied on the first start.
+- **Checked:** Signed in, both sites: list, conversation, shared video, back by button and `Esc`, hide and show, back to Reels. The text field lies inside the pane. Not checked: photo posts, sending a message, the badge with a real new video, click-through.

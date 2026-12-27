@@ -50,8 +50,6 @@
     if (hudHost) hudHost.style.display = 'none';
     const topHost = document.getElementById('vibescroll-top-host');
     if (topHost) topHost.style.display = 'none';
-    const friendsBadge = document.getElementById('vibescroll-friends-badge');
-    if (friendsBadge) friendsBadge.style.display = 'none';
 
     // TikTok single-video permalinks already render the comment list inline in DOM — promote it directly
     if (existingInlineTt) {
@@ -154,7 +152,7 @@
   }
 
   function getActiveReelUrl() {
-    if (hostKind() === 'fr') return friendsItem()?.url || '';
+    if (hostKind() === 'fr') return lightItem()?.url || '';
     if (hostKind() === 'yt') {
       return location.href.split('?')[0];
     }

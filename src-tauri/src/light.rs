@@ -154,7 +154,7 @@ impl LightStore {
         result
     }
 
-    /// What the player page shows, in the shape the Friends player uses.
+    /// What the player page shows, for 13_light.js.
     pub fn player_json(&self, platform: Platform) -> String {
         self.with(platform, |feed| {
             serde_json::json!({

@@ -1,6 +1,6 @@
 use crate::config::{webview_profile_dir, AppConfig, Corner, Platform};
 use crate::friends::FriendsStore;
-use crate::friends_sync::{collect_async, load_media_async, now_s, Collect};
+use crate::friends_sync::{chats_json, first_inbox};
 use crate::state::{PaneId, SharedState};
 use std::collections::HashMap;
 use std::fs;
@@ -14,9 +14,9 @@ use tauri::{
 
 pub const OVERLAY_LABEL: &str = "overlay";
 pub const LOGIN_LABEL: &str = "login";
-/// The Friends player builds itself on this nearly empty page. It has to be on tiktok.com, because
+/// Saver mode's light player builds itself on this nearly empty page. It has to be on tiktok.com, because
 /// TikTok's video server only answers its own site; Instagram's answers any.
-const FRIENDS_PLAYER_URL: &str = "https://www.tiktok.com/robots.txt";
+const LIGHT_PLAYER_URL: &str = "https://www.tiktok.com/robots.txt";
 /// One script for the page, split by topic. The parts share one scope, so their order matters.
 const INJECT_JS: &str = concat!(
     include_str!("inject/01_state.js"),
@@ -33,7 +33,8 @@ const INJECT_JS: &str = concat!(
     include_str!("inject/11_actions.js"),
     include_str!("inject/11_ads.js"),
     include_str!("inject/12_tabs.js"),
-    include_str!("inject/13_friends.js"),
+    include_str!("inject/13_light.js"),
+    include_str!("inject/13_chats.js"),
     include_str!("inject/13_x.js"),
     include_str!("inject/14_mascot.js"),
     include_str!("inject/15_dock.js"),
@@ -104,6 +105,8 @@ const EDGE_MARGIN_BOTTOM: f64 = 56.0;
 const PANE_GAP: f64 = 2.0;
 /// X is made for wider windows; `X_ZOOM` in 13_x.js keeps our own buttons at their size.
 const X_ZOOM: f64 = 0.85;
+/// The same for the message pages; `CHAT_ZOOM` in 13_chats.js.
+const CHAT_ZOOM: f64 = 0.75;
 
 static OVERLAY_OP_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
 
@@ -476,14 +479,19 @@ fn ensure_pane_webview(
     let unread = friends_store.badge_count();
     let platform = pane.as_platform().unwrap_or(Platform::Instagram);
     let is_friends = pane == PaneId::Friends;
-    let feed = if is_friends || light { FRIENDS_PLAYER_URL } else { platform.feed_url() };
+    let feed = match (light, is_friends) {
+        (true, _) => LIGHT_PLAYER_URL,
+        (_, true) => first_inbox(app),
+        _ => platform.feed_url(),
+    };
     let url = Url::parse(feed).map_err(|e| format!("Invalid URL: {e}"))?;
     let boot = format!(
-        "window.__VIBESCROLL_INIT__ = {{ panePlatform: {:?}, friendsMode: {}, lightFeed: {}, friendsUnread: {}, visiblePlatforms: {}, activePanes: {}, isAudioOwner: true, aiMode: {}, updateReady: {}, saverMode: {}, skipAds: {}, clickThrough: {}, multiStream: {}, friendsEnabled: {}, autoScroll: {}, unmuteOnShow: {}, alwaysOpen: {}, volume: {}, playbackRate: {}, accentHex: {:?}, language: {:?}, logoDataUri: {:?}, startHidden: {} }};\n{}",
+        "window.__VIBESCROLL_INIT__ = {{ panePlatform: {:?}, friendsMode: {}, lightFeed: {}, friendsUnread: {}, chats: {}, visiblePlatforms: {}, activePanes: {}, isAudioOwner: true, aiMode: {}, updateReady: {}, saverMode: {}, skipAds: {}, clickThrough: {}, multiStream: {}, friendsEnabled: {}, autoScroll: {}, unmuteOnShow: {}, alwaysOpen: {}, volume: {}, playbackRate: {}, accentHex: {:?}, language: {:?}, logoDataUri: {:?}, startHidden: {} }};\n{}",
         if is_friends { "friends" } else { platform.id() },
         is_friends,
         light,
         unread,
+        chats_json(app),
         switcher_json(cfg),
         active_panes_json(active_panes),
         cfg.is_ai_mode(),
@@ -518,8 +526,8 @@ fn ensure_pane_webview(
             true
         });
 
-    if pane == PaneId::X {
-        // Links in posts belong in the user's browser
+    if matches!(pane, PaneId::X | PaneId::Friends) {
+        // Links in posts and messages belong in the user's browser
         builder = builder.on_new_window(|url, _| {
             open_in_browser(&url);
             tauri::webview::NewWindowResponse::Deny
@@ -541,6 +549,8 @@ fn ensure_pane_webview(
     let _ = wv.set_bounds(bounds);
     if pane == PaneId::X {
         let _ = wv.set_zoom(X_ZOOM);
+    } else if is_friends {
+        let _ = wv.set_zoom(CHAT_ZOOM);
     }
     let _ = wv.show();
     let mut panes = LIGHT_PANES.lock().unwrap_or_else(|e| e.into_inner());
@@ -579,13 +589,12 @@ pub(crate) fn handle_internal_command(app: &AppHandle, source_pane: PaneId, nav_
                 .filter(|p| matches!(p, Platform::Instagram | Platform::Tiktok))
         };
 
-        // The light feed uses the Friends player and its messages
         if let Some(p) = crate::light::platform_of(&handle, source_pane) {
             let id = q_param("id").unwrap_or_default();
             match path.as_str() {
-                "/friends-ready" | "/friends-end" => return crate::light::on_ready(&handle, p),
-                "/friends-at" => return crate::light::on_moved(&handle, p, &id),
-                "/friends-broken" => return crate::light::on_broken(&handle, p, &id),
+                "/light-ready" | "/light-end" => return crate::light::on_ready(&handle, p),
+                "/light-at" => return crate::light::on_moved(&handle, p, &id),
+                "/light-broken" => return crate::light::on_broken(&handle, p, &id),
                 _ => {}
             }
         }
@@ -652,17 +661,11 @@ pub(crate) fn handle_internal_command(app: &AppHandle, source_pane: PaneId, nav_
             }
             "/set-platform" => {
                 if let Some(target) = q_param("p").and_then(|s| PaneId::from_id(&s)) {
-                    if target == PaneId::Friends {
-                        prepare_friends_feed(&handle);
-                    }
                     shared.switch_to_single_pane(&handle, target);
                 }
             }
             "/add-pane" => {
                 if let Some(target) = q_param("p").and_then(|s| PaneId::from_id(&s)) {
-                    if target == PaneId::Friends {
-                        prepare_friends_feed(&handle);
-                    }
                     shared.add_pane(&handle, target);
                 }
             }
@@ -671,15 +674,6 @@ pub(crate) fn handle_internal_command(app: &AppHandle, source_pane: PaneId, nav_
                     shared.remove_pane(&handle, target);
                 }
             }
-            "/dm-batch" => {
-                if let (Some(p), Some(data)) = (dm_platform(), q_param("data")) {
-                    crate::friends_sync::on_batch(&handle, p, &data);
-                }
-            }
-            "/dm-collected" => {
-                let ok = q_param("ok").as_deref() == Some("1");
-                handle.state::<FriendsStore>().set_collect_result(ok, q_param("note").unwrap_or_default());
-            }
             "/dm-watch-done" => {
                 if let Some(p) = dm_platform() {
                     let ok = q_param("ok").as_deref() == Some("1");
@@ -687,58 +681,11 @@ pub(crate) fn handle_internal_command(app: &AppHandle, source_pane: PaneId, nav_
                     crate::friends_sync::on_watch_report(&handle, p, ok, q_param("note").unwrap_or_default(), &ids);
                 }
             }
-            // The player page has loaded and needs its list
-            "/friends-ready" => {
-                broadcast_flags_to_all(&handle);
-                load_media_async(&handle);
-            }
-            "/friends-at" => {
-                handle.state::<FriendsStore>().set_current(&q_param("id").unwrap_or_default());
-                load_media_async(&handle);
-            }
-            "/friends-end" => {
-                handle.state::<FriendsStore>().finish_visit();
-                broadcast_flags_to_all(&handle);
-                load_media_async(&handle);
-            }
-            "/friends-broken" => {
-                handle.state::<FriendsStore>().drop_media(&q_param("id").unwrap_or_default());
-                broadcast_flags_to_all(&handle);
-                load_media_async(&handle);
-            }
-            // Only the Friends tab may write in the user's name, not whatever page another tab shows
-            "/friends-react" | "/friends-reply" if source_pane != PaneId::Friends => {}
-            "/friends-react" => {
-                let (id, emoji) = (q_param("id").unwrap_or_default(), q_param("e").unwrap_or_default());
-                crate::friends_sync::react_async(&handle, id, emoji);
-            }
-            "/friends-reply" => {
-                let (id, text) = (q_param("id").unwrap_or_default(), q_param("t").unwrap_or_default());
-                crate::friends_sync::reply_async(&handle, id, text);
-            }
-            "/dm-react-done" => {
-                handle.state::<FriendsStore>().set_react_result(q_param("ok").as_deref() == Some("1"));
-            }
-            "/dm-media" => {
-                if let (Some(p), Some(data)) = (dm_platform(), q_param("data")) {
-                    crate::friends_sync::on_media(&handle, p, &data);
-                }
-            }
-            // The video on screen has played long enough
-            "/friends-seen" => {
-                let id = q_param("id").unwrap_or_default();
-                if handle.state::<FriendsStore>().mark_watched(&id) {
+            // The list of messages is on screen
+            "/chats-opened" if source_pane == PaneId::Friends => {
+                if dm_platform().is_some_and(|p| handle.state::<FriendsStore>().acknowledge(p)) {
                     broadcast_flags_to_all(&handle);
                 }
-            }
-            "/friends-refresh" => {
-                collect_async(&handle, Collect::Latest);
-            }
-            "/friends-replay" => {
-                let store = handle.state::<FriendsStore>();
-                store.start_replay_all();
-                broadcast_flags_to_all(&handle);
-                load_media_async(&handle);
             }
             "/claim-audio" => {
                 if let Some(p) = source_pane.as_platform() {
@@ -769,19 +716,18 @@ fn sync_js_flags_on_webview(
         String::new()
     };
     let unread = app.state::<FriendsStore>().badge_count();
-    let friends = if pane == PaneId::Friends {
-        app.state::<FriendsStore>().player_json(now_s())
-    } else if let Some(p) = crate::light::platform_of(app, pane) {
+    let light = if let Some(p) = crate::light::platform_of(app, pane) {
         app.state::<crate::light::LightStore>().player_json(p)
     } else {
         "null".to_string()
     };
     let script = format!(
-        "window.__VIBESCROLL__?.syncState({{ visiblePlatforms: {}, activePanes: {}, friendsUnread: {}, friends: {}, isAudioOwner: true, aiMode: {}, updateReady: {}, saverMode: {}, skipAds: {}, clickThrough: {}, multiStream: {}, friendsEnabled: {}, autoScroll: {}, unmuteOnShow: {}, alwaysOpen: {}, {}playbackRate: {}, accentHex: {:?}, language: {:?} }});",
+        "window.__VIBESCROLL__?.syncState({{ visiblePlatforms: {}, activePanes: {}, friendsUnread: {}, chats: {}, light: {}, isAudioOwner: true, aiMode: {}, updateReady: {}, saverMode: {}, skipAds: {}, clickThrough: {}, multiStream: {}, friendsEnabled: {}, autoScroll: {}, unmuteOnShow: {}, alwaysOpen: {}, {}playbackRate: {}, accentHex: {:?}, language: {:?} }});",
         switcher_json(cfg),
         active_panes_json(active_panes),
         unread,
-        friends,
+        chats_json(app),
+        light,
         cfg.is_ai_mode(),
         crate::updates::is_ready(app),
         cfg.saver_mode,
@@ -830,19 +776,9 @@ pub(crate) fn close_and_wait(app: &AppHandle, label: &str) {
     }
 }
 
-/// The user opened Friends: start at the newest unwatched video and collect the ones the watch noticed.
-fn prepare_friends_feed(app: &AppHandle) {
-    app.state::<FriendsStore>().start_visit();
-    collect_async(app, Collect::Noticed);
-}
-
 /// Refresh button: recreates the pane so the site serves a brand-new feed behind the loading screen.
 /// A fresh page also drops everything the old one had accumulated in memory.
 fn reload_pane(app: &AppHandle, pane: PaneId) {
-    if pane == PaneId::Friends {
-        collect_async(app, Collect::Latest);
-        return;
-    }
     if let Some(p) = crate::light::platform_of(app, pane) {
         crate::light::start_over(app, p);
     }
@@ -865,7 +801,7 @@ fn reconcile_panes_locked(
     ensure_idle_sweeper(app);
 
     // 1. Park the platform pane left last, hidden & muted, so going straight back is instant; close all others.
-    //    The Friends player starts fast enough to be closed at once.
+    //    Friends is closed at once: a message page left open could mark messages as seen.
     for candidate in PaneId::all() {
         if active_panes.contains(&candidate) {
             continue;

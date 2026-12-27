@@ -54,6 +54,53 @@
     @media (prefers-reduced-motion: reduce) {
       html.vs-reader header[role="banner"] { transition: none; }
     }
+    /* Friends: a strip for the tabs above the site's message page */
+    html.vs-chats body {
+      box-sizing: border-box !important;
+      height: 100vh !important;
+      margin: 0 !important;
+      padding-top: 68px !important;
+      overflow: hidden !important;
+    }
+    html.vs-chats, html.vs-chats body, html.vs-chats [data-vs-tall] {
+      scrollbar-width: none !important;
+    }
+    html.vs-chats body::before {
+      content: "";
+      position: fixed;
+      inset: 0 0 auto;
+      height: 68px;
+      z-index: 2147483500;
+      background: var(--vs-chat-bg, #000);
+    }
+    html.vs-chats [data-vs-tall] {
+      height: calc(100vh - 68px) !important;
+      min-height: 0 !important;
+      max-height: calc(100vh - 68px) !important;
+    }
+    html.vs-chats [data-vs-tall="fixed"] {
+      top: 68px !important;
+    }
+    html.vs-chats [data-vs-chat="column"],
+    html.vs-chats [data-vs-chat="menu"] {
+      width: 84px !important;
+      min-width: 84px !important;
+      padding: 0 !important;
+    }
+    html.vs-chats [data-vs-chat="menu"] > :not([data-vs-chat="list"]) {
+      display: none !important;
+    }
+    html.vs-chats [data-vs-chat="list"] {
+      left: 0 !important;
+      width: 84px !important;
+      overflow: hidden !important;
+    }
+    html.vs-chats [data-vs-chat="talk"] {
+      flex: 1 1 0 !important;
+      min-width: 0 !important;
+      margin-left: 0 !important;
+      padding-left: 0 !important;
+    }
     /* Sign-in and consent pages expect a white window behind them and get the corner to themselves */
     html.vs-gate {
       background: #fff;

@@ -25,13 +25,12 @@
       state.unmuteOnShow = unmute;
     }
     ensureTopSwitcher();
-    ensureFriendsSenderBadge();
     ensureBottomDock();
     refreshStageIfNeeded();
     const v = state.stageVideo || pickBestVideo();
     if (!v) {
-      if (isReader()) return;
-      if (!isAuthOrGatePage() && !state.friendsMode) showSplash();
+      if (isReader() || isChatPage()) return;
+      if (!isAuthOrGatePage()) showSplash();
       else setLoadingIndicator(true);
       return;
     }
@@ -115,7 +114,7 @@
         } catch (_) {}
         return;
       }
-      if (isReader()) return;
+      if (isReader() || isChatPage()) return;
       if (isPhoto(state.stageVideo) || (state.peeking && el !== state.stageVideo)) {
         // A photo post brings its own music, and a look ahead must not start another video
         el.pause();
@@ -195,19 +194,18 @@
     ensureStageStyle();
     ensureDomObserver();
     ensureTopSwitcher();
-    ensureFriendsSenderBadge();
     ensureBottomDock();
     refreshStageIfNeeded();
     syncDialogVisibility();
     tryDismissSplashIfReady();
   }
 
-  if (isFriendsPlayer()) {
+  if (isLightPlayer()) {
     const ready = () => {
-      friendsSend('friends-ready');
+      lightSend('light-ready');
       // A page still loading can swallow a message; without this one the list stays empty for good
       setTimeout(() => {
-        if (!state.friends.queue.length && !state.friends.syncing) friendsSend('friends-ready');
+        if (!state.light.queue.length && !state.light.syncing) lightSend('light-ready');
       }, 2000);
     };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ready);
@@ -228,6 +226,7 @@
     if (state.hidden && !state.splashVisible) return;
     tick++;
     if (isReader()) maintainReader();
+    if (state.friendsMode) maintainChats();
     const earlyBoot = Date.now() - state.bootAt < 5000 || state.splashVisible;
     if (earlyBoot || state.dialogWasOpen || state.commentsMode || Date.now() < state.dmGraceUntil || tick % 3 === 0) {
       syncDialogVisibility();
@@ -286,7 +285,6 @@
       }
     }
 
-    markFriendWatched(v);
     rememberShort();
 
     if (!state.autoScroll || state.userPaused) {
@@ -323,6 +321,7 @@
     takesMouse: (fx, fy) => takesMouse(fx * window.innerWidth, fy * window.innerHeight),
     wheelOver(dir) {
       if (isReader()) scrollReader(dir);
+      else if (isChatPage()) scrollChat(dir);
       else navigateFeed(dir);
     },
     setAutoScroll(enabled) {
@@ -385,7 +384,8 @@
       if (v && !state.hidden) applyMediaPrefs(v);
       applyThemeToDom();
       renderTopSwitcher();
-      if (patch.friends) syncFriends(patch.friends);
+      if (patch.chats) state.chats = patch.chats;
+      if (patch.light) syncLight(patch.light);
       syncHudIcons();
     },
     setVolume(level) {
