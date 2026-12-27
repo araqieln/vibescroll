@@ -213,3 +213,10 @@
 - **Saver mode** keeps the direct player, now called light player (`13_light.js`).
 - **Privacy:** `friends.json` no longer holds names and links; an old file is emptied on the first start.
 - **Checked:** Signed in, both sites: list, conversation, shared video, back by button and `Esc`, hide and show, back to Reels. The text field lies inside the pane. Not checked: photo posts, sending a message, the badge with a real new video, click-through.
+
+## ADR-041: No Bare Moments Between Pages
+- **Date:** 2026-12-27
+- **Decision:** The tabs are mounted before a page has a body and stay above the loading screen. When the tab changes, the new page is created out of sight and takes its place only after it has drawn (`__VIBESCROLL__.drawn`), then the old one is parked. In Friends the clicked picture grows to the pane and gives way to the video; the way back shows the conversation only once it has its size again. Instagram's bottom bar is hidden, TikTok's list shows pictures only, and the bar on the left shares its look with the tabs (`PILL_CSS`).
+- **Rationale:** The owner found the first version of ADR-040 rough. Recordings showed about a second of black between tabs, because the old page was closed first, and the sites' own windows for a few frames around a video.
+- **Timers:** Instagram replaces `clearTimeout`, and its version does not cancel timers set before. The 12 s safety timer of the loading screen therefore fired later and removed a curtain that was needed. The script now keeps the browser's own timer functions from the start; this concerned all our timers on Instagram.
+- **Checked:** Screen recordings of every change between Reels, Friends (both sites, video and back) and Shorts; X, TikTok and split view by status. Not checked: other accounts, a TikTok conversation with unread messages (the red dot).

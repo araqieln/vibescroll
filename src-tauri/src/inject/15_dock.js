@@ -1,5 +1,5 @@
   function ensureBottomDock() {
-    if (!document.body) return;
+    if (!document.documentElement) return;
     if (document.getElementById('vibescroll-hud-host')) return;
 
     const host = document.createElement('div');
@@ -818,7 +818,7 @@
       persistVolume(level);
     });
 
-    document.body.appendChild(host);
+    document.documentElement.appendChild(host);
     syncHudIcons();
   }
 

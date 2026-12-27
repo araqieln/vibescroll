@@ -140,9 +140,6 @@
       syncHudIcons();
     }
     trimWhileReading();
-    for (const id of ['vibescroll-top-host', 'vibescroll-hud-host', 'vibescroll-menu-host', 'vibescroll-splash-host']) {
-      document.getElementById(id)?.style.setProperty('zoom', String(1 / X_ZOOM));
-    }
     watchReaderMedia();
     hideReaderAds();
     syncReaderControls();

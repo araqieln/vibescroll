@@ -6,7 +6,7 @@ import vm from 'node:vm';
 
 const source = readFileSync(new URL('../src/inject/13_chats.js', import.meta.url), 'utf8');
 const isVideo = (pathname) =>
-  vm.runInNewContext(`${source}\nisChatVideo()`, { state: { friendsMode: true }, location: { pathname }, window: { addEventListener() {} } });
+  vm.runInNewContext(`${source}\nstate.friendsMode = true; isChatVideo()`, { state: {}, location: { pathname } });
 
 test('an opened video is told apart from the message pages', () => {
   for (const p of ['/p/DhQY9-_a/', '/reel/DhQY9/', '/some.one/reel/DhQY9/', '/@some.one/video/7301', '/@_/photo/7301']) assert.equal(isVideo(p), true, p);

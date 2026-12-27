@@ -442,6 +442,22 @@ fn ensure_host_window(
     Ok(win)
 }
 
+/// Returns at the latest after a few seconds, so a page that never answers still gets its place.
+fn wait_until_drawn(wv: &Webview) {
+    let start = Instant::now();
+    let (tell, hear) = std::sync::mpsc::channel();
+    while start.elapsed() < Duration::from_secs(4) {
+        let tell = tell.clone();
+        let _ = wv.eval_with_callback("Boolean(window.__VIBESCROLL__?.drawn)", move |answer| {
+            let _ = tell.send(answer == "true");
+        });
+        if hear.recv_timeout(Duration::from_millis(300)) == Ok(true) {
+            return;
+        }
+        thread::sleep(Duration::from_millis(30));
+    }
+}
+
 fn ensure_pane_webview(
     app: &AppHandle,
     host: &Window,
@@ -451,6 +467,7 @@ fn ensure_pane_webview(
     phys_x: i32,
     phys_w: u32,
     phys_h: u32,
+    replaces: bool,
 ) -> Result<Webview, String> {
     let label = pane_label(pane);
     let bounds = Rect {
@@ -542,17 +559,21 @@ fn ensure_pane_webview(
     let wv = host
         .add_child(
             builder,
-            PhysicalPosition::new(phys_x, 0),
+            PhysicalPosition::new(if replaces { -4000 } else { phys_x }, 0),
             PhysicalSize::new(phys_w, phys_h),
         )
         .map_err(|e| format!("Failed to add child webview {label}: {e}"))?;
-    let _ = wv.set_bounds(bounds);
     if pane == PaneId::X {
         let _ = wv.set_zoom(X_ZOOM);
     } else if is_friends {
         let _ = wv.set_zoom(CHAT_ZOOM);
     }
     let _ = wv.show();
+    if replaces {
+        // The page before stays in sight until this one has drawn its loading screen
+        wait_until_drawn(&wv);
+    }
+    let _ = wv.set_bounds(bounds);
     let mut panes = LIGHT_PANES.lock().unwrap_or_else(|e| e.into_inner());
     panes.retain(|p| *p != pane);
     if light {
@@ -789,18 +810,8 @@ fn reload_pane(app: &AppHandle, pane: PaneId) {
     sync_panes_async(app);
 }
 
-fn reconcile_panes_locked(
-    app: &AppHandle,
-    host: &Window,
-    cfg: &AppConfig,
-    active_panes: &[PaneId],
-    geom: MultiPaneGeometry,
-    visible: bool,
-    sync_volume: bool,
-) -> Result<(), String> {
-    ensure_idle_sweeper(app);
-
-    // 1. Park the platform pane left last, hidden & muted, so going straight back is instant; close all others.
+fn park_left_panes(app: &AppHandle, cfg: &AppConfig, active_panes: &[PaneId]) {
+    // Park the platform pane left last, hidden & muted, so going straight back is instant; close all others.
     //    Friends is closed at once: a message page left open could mark messages as seen.
     for candidate in PaneId::all() {
         if active_panes.contains(&candidate) {
@@ -819,6 +830,7 @@ fn reconcile_panes_locked(
             let _ = wv.hide();
             // Out of sight at full size: YouTube loses its place in the list when the page shrinks
             let _ = wv.set_position(PhysicalPosition::new(-4000, -4000));
+            let _ = wv.eval("window.__VIBESCROLL__?.parked();");
             set_low_memory(&wv, true);
             parked_map()
                 .lock()
@@ -837,6 +849,24 @@ fn reconcile_panes_locked(
     };
     for pane in older {
         close_and_wait(app, pane_label(pane));
+    }
+}
+
+fn reconcile_panes_locked(
+    app: &AppHandle,
+    host: &Window,
+    cfg: &AppConfig,
+    active_panes: &[PaneId],
+    geom: MultiPaneGeometry,
+    visible: bool,
+    sync_volume: bool,
+) -> Result<(), String> {
+    ensure_idle_sweeper(app);
+
+    // 1. A single tab gives way to another one only after that can be seen; in split view room is made first
+    let swap = visible && active_panes.len() == 1;
+    if !swap {
+        park_left_panes(app, cfg, active_panes);
     }
 
     // 2. Resize & position host window
@@ -897,6 +927,7 @@ fn reconcile_panes_locked(
             phys_x,
             phys_w,
             total_h,
+            swap && PaneId::all().iter().any(|p| *p != pane && app.get_webview(pane_label(*p)).is_some()),
         )?;
         sync_js_flags_on_webview(app, &wv, pane, cfg, active_panes, sync_volume);
         if visible {
@@ -908,6 +939,9 @@ fn reconcile_panes_locked(
         }
     }
 
+    if swap {
+        park_left_panes(app, cfg, active_panes);
+    }
     Ok(())
 }
 

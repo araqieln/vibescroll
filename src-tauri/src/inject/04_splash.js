@@ -1,5 +1,6 @@
   function ensureStageStyle() {
     const target = document.head || document.documentElement;
+    syncHudZoom();
     if (target && !document.getElementById('vibescroll-stage-style')) {
       const style = document.createElement('style');
       style.id = 'vibescroll-stage-style';
@@ -26,7 +27,7 @@
     host.id = 'vibescroll-splash-host';
     host.style.position = 'fixed';
     host.style.inset = '0';
-    host.style.zIndex = '2147483645';
+    host.style.zIndex = '2147483643'; // the tabs stay in sight above it
     host.style.pointerEvents = 'auto';
     host.style.opacity = '1';
 
@@ -122,7 +123,35 @@
     if (veil) veil.classList.remove('leaving');
   }
 
+  /** Covers a page that is already on screen. */
+  function fadeInSplash() {
+    if (state.splashVisible) return;
+    showSplash();
+    state.splashFade = document.getElementById('vibescroll-splash-host')?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 140, easing: 'ease-out' });
+  }
+
+  /** Another tab was clicked: the tabs answer at once, and this page stays until the other one can be seen. */
+  function leaveFor(id) {
+    state.leavingTo = id;
+    pauseAndMute();
+    renderTopSwitcher();
+    // A tab that is still loaded is there before the curtain would be
+    state.leaveTimer = setTimeout(fadeInSplash, 130);
+    window.location.href = `https://vibescroll.internal/set-platform?p=${id}`;
+  }
+
+  function endLeaving() {
+    if (!state.leavingTo) return;
+    clearTimeout(state.leaveTimer);
+    state.leavingTo = '';
+    dismissSplash(true);
+    const host = document.getElementById('vibescroll-splash-host');
+    if (host) host.style.display = 'none';
+    renderTopSwitcher();
+  }
+
   function showSplash() {
+    state.splashFade?.cancel();
     clearTimeout(state.splashFailsafeTimer);
     clearTimeout(state.splashConfirmTimer);
     state.splashConfirmTimer = null;

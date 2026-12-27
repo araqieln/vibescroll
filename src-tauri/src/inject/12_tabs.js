@@ -1,3 +1,42 @@
+  /** The tabs and the bar beside them in Friends are one family. */
+  const PILL_CSS = `
+        .pill {
+          display: flex;
+          align-items: center;
+          gap: 3px;
+          padding: 3px;
+          border-radius: 999px;
+          background: rgba(14, 14, 17, 0.56);
+          border: 1px solid rgba(255, 255, 255, 0.13);
+          backdrop-filter: blur(14px);
+          -webkit-backdrop-filter: blur(14px);
+          box-shadow: 0 4px 16px rgba(0, 0, 0, 0.42);
+          opacity: 0.48;
+          transition: opacity 0.16s ease, background 0.16s ease;
+          font-family: "Segoe UI", system-ui, sans-serif;
+        }
+        .pill:hover {
+          opacity: 1;
+          background: rgba(14, 14, 17, 0.92);
+        }
+        .tab-btn {
+          all: unset;
+          padding: 4px 10px;
+          border-radius: 999px;
+          font-size: 11px;
+          font-weight: 600;
+          color: #d4d4d8;
+          cursor: pointer;
+          transition: color 0.12s ease;
+          white-space: nowrap;
+        }
+        .tab-btn:hover,
+        .tab-btn.active,
+        .tab-btn.peer {
+          color: #ffffff;
+        }
+  `;
+
   function currentPlatformKey() {
     if (state.panePlatform) return state.panePlatform;
     const kind = hostKind();
@@ -9,7 +48,7 @@
     if (!pill) return;
     while (pill.firstChild) pill.removeChild(pill.firstChild);
 
-    const me = currentPlatformKey();
+    const me = state.leavingTo || currentPlatformKey();
     const list =
       Array.isArray(state.visiblePlatforms) && state.visiblePlatforms.length
         ? state.visiblePlatforms
@@ -38,7 +77,7 @@
         ev.preventDefault();
         ev.stopPropagation();
         ev.stopImmediatePropagation();
-        if (state.navigating) return;
+        if (state.navigating || state.leavingTo) return;
         if (isMe) {
           if (!state.isAudioOwner) {
             state.isAudioOwner = true;
@@ -54,9 +93,7 @@
           window.location.href = `https://vibescroll.internal/set-platform?p=${item.id}`;
           return;
         }
-        // Switch single view to target platform via Rust pane coordinator (warm panes swap instantly)
-        pauseAndMute();
-        window.location.href = `https://vibescroll.internal/set-platform?p=${item.id}`;
+        leaveFor(item.id);
       });
       wrap.appendChild(mainBtn);
 
@@ -136,13 +173,12 @@
         ev.preventDefault();
         ev.stopPropagation();
         ev.stopImmediatePropagation();
-        if (state.navigating) return;
+        if (state.navigating || state.leavingTo) return;
         if (isFriendsMe) {
           openChats(chatSite() || CHAT_SITES[0]);
           return;
         }
-        pauseAndMute();
-        window.location.href = 'https://vibescroll.internal/set-platform?p=friends';
+        leaveFor('friends');
       });
       fWrap.appendChild(fBtn);
 
@@ -181,7 +217,7 @@
   }
 
   function ensureTopSwitcher() {
-    if (!document.body) return;
+    if (!document.documentElement) return;
     if (document.getElementById('vibescroll-top-host')) return;
 
     const host = document.createElement('div');
@@ -197,25 +233,7 @@
     appendStyle(
       shadow,
       `
-        .pill {
-          display: flex;
-          align-items: center;
-          gap: 3px;
-          padding: 3px;
-          border-radius: 999px;
-          background: rgba(14, 14, 17, 0.56);
-          border: 1px solid rgba(255, 255, 255, 0.13);
-          backdrop-filter: blur(14px);
-          -webkit-backdrop-filter: blur(14px);
-          box-shadow: 0 4px 16px rgba(0, 0, 0, 0.42);
-          opacity: 0.48;
-          transition: opacity 0.16s ease, background 0.16s ease;
-          font-family: "Segoe UI", system-ui, sans-serif;
-        }
-        .pill:hover {
-          opacity: 1;
-          background: rgba(14, 14, 17, 0.92);
-        }
+        ${PILL_CSS}
         .tab-wrap {
           display: inline-flex;
           align-items: center;
@@ -231,22 +249,6 @@
         .tab-wrap.is-peer {
           background: rgba(255, 255, 255, 0.14);
           box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
-        }
-        .tab-btn {
-          all: unset;
-          padding: 4px 10px;
-          border-radius: 999px;
-          font-size: 11px;
-          font-weight: 600;
-          color: #d4d4d8;
-          cursor: pointer;
-          transition: color 0.12s ease;
-          white-space: nowrap;
-        }
-        .tab-btn:hover,
-        .tab-btn.active,
-        .tab-btn.peer {
-          color: #ffffff;
         }
         .split-btn {
           all: unset;
@@ -365,7 +367,8 @@
     if (isReader()) Object.assign(pill.style, { opacity: '1', background: 'rgb(14, 14, 17)' });
     renderTopSwitcher();
 
-    document.body.appendChild(host);
+    // Outside the body it can stand before the page has one, and no site sweeps it away
+    document.documentElement.appendChild(host);
     applyThemeToDom();
   }
 

@@ -124,6 +124,8 @@
     if (state.menuHost) keepNodes.add(state.menuHost);
     if (splashHost) keepNodes.add(splashHost);
     if (chatsHost) keepNodes.add(chatsHost);
+    const chatCover = document.getElementById('vibescroll-chat-cover');
+    if (chatCover) keepNodes.add(chatCover);
     if (backHost) keepNodes.add(backHost);
     if (playFx) keepNodes.add(playFx);
     if (loader) keepNodes.add(loader);

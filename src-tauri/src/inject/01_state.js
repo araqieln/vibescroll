@@ -2,6 +2,9 @@
   if (window.__VIBESCROLL__) return;
   if (window.top !== window.self) return;
 
+  // Instagram puts its own versions in place of these later, and its clearTimeout does not know our older timers
+  const { setTimeout, clearTimeout, setInterval, clearInterval } = window;
+
   const init = window.__VIBESCROLL_INIT__ || {};
   const initVol = typeof init.volume === 'number' ? Math.max(0, Math.min(1, init.volume)) : 0.35;
 
@@ -161,6 +164,12 @@
     // Friends: connected sites and how many new videos each one has
     chats: init.chats || {},
     chatsToldAt: 0,
+    chatGoing: '',
+    chatThumb: null,
+    chatHoldUntil: 0,
+    // Tab that was clicked, while this page is still on screen
+    leavingTo: '',
+    leaveTimer: null,
     mouseAt: null,
     // Saver mode: this platform's videos play in the light player
     lightFeed: Boolean(init.lightFeed),
@@ -206,6 +215,7 @@
     splashShownAt: 0,
     splashFailsafeTimer: null,
     splashConfirmTimer: null,
+    splashFade: null,
     domObserver: null,
     domMarkTimer: null,
     windowDragBound: false,

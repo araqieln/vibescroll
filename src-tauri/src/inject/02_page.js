@@ -41,6 +41,12 @@
     return false;
   }
 
+  /** How much our own parts are enlarged to make up for the scale of the page. */
+  function syncHudZoom() {
+    const zoom = isReader() ? 1 / X_ZOOM : state.friendsMode ? 1 / CHAT_ZOOM : 1;
+    if (zoom !== 1) document.documentElement?.style.setProperty('--vs-hud-zoom', String(zoom));
+  }
+
   const SVG_NS = 'http://www.w3.org/2000/svg';
 
   function domEl(tag, attrs, children) {

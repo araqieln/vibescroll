@@ -20,6 +20,7 @@
   function resumePlayback(unmute) {
     state.hidden = false;
     state.navigating = false;
+    endLeaving();
     setUserPaused(false);
     if (typeof unmute === 'boolean') {
       state.unmuteOnShow = unmute;
@@ -171,6 +172,23 @@
     true
   );
 
+  // The tabs belong to the window, not to the page: they are there before the page is
+  function mountTabs() {
+    ensureStageStyle();
+    ensureTopSwitcher();
+    ensureBottomDock();
+    if (state.friendsMode) renderChatBar();
+  }
+  if (document.documentElement) mountTabs();
+  else {
+    const rootObs = new MutationObserver(() => {
+      if (!document.documentElement) return;
+      rootObs.disconnect();
+      mountTabs();
+    });
+    rootObs.observe(document, { childList: true });
+  }
+
   // Immediately arm the splash curtain at document_start (only when visible).
   if (!isAuthOrGatePage() && !state.hidden) {
     showSplash();
@@ -306,8 +324,15 @@
     }
   }, 400);
 
+  // The app shows this page in place of the last one only once there is something to see
+  const drawn = () => requestAnimationFrame(() => requestAnimationFrame(() => { window.__VIBESCROLL__.drawn = true; }));
+  if (document.documentElement) drawn();
+  else document.addEventListener('readystatechange', drawn, { once: true });
+
   window.__VIBESCROLL__ = {
     pauseAndMute,
+    // Another tab has taken the place of this page
+    parked: endLeaving,
     resumePlayback,
     showSplash,
     dismissSplash,

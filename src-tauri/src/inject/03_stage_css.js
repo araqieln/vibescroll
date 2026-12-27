@@ -1,4 +1,8 @@
   const STAGE_CSS = `
+    /* The page is scaled on X and in Friends; our own parts keep their size */
+    #vibescroll-top-host, #vibescroll-hud-host, #vibescroll-menu-host, #vibescroll-splash-host, #vibescroll-chats-host {
+      zoom: var(--vs-hud-zoom, 1);
+    }
     /* X: only the feed. Its menu waits off-screen on the left, the box for new posts and the feed tabs are gone. */
     html.vs-reader {
       scrollbar-width: none !important;
@@ -81,19 +85,76 @@
     html.vs-chats [data-vs-tall="fixed"] {
       top: 68px !important;
     }
+    html.vs-chats body * {
+      scrollbar-width: thin;
+      scrollbar-color: rgba(128, 128, 128, 0.45) transparent;
+    }
+    /* No gliding from one width to the other */
+    html.vs-chats [data-vs-chat] {
+      transition: none !important;
+    }
+    /* TikTok's list as Instagram draws it in a narrow window: pictures only */
     html.vs-chats [data-vs-chat="column"],
-    html.vs-chats [data-vs-chat="menu"] {
-      width: 84px !important;
-      min-width: 84px !important;
+    html.vs-chats [data-vs-chat="menu"],
+    html.vs-chats [data-vs-chat="list"] {
+      width: 104px !important;
+      min-width: 0 !important;
       padding: 0 !important;
     }
-    html.vs-chats [data-vs-chat="menu"] > :not([data-vs-chat="list"]) {
-      display: none !important;
+    html.vs-chats [data-vs-chat="column"] {
+      flex: none !important;
     }
     html.vs-chats [data-vs-chat="list"] {
       left: 0 !important;
-      width: 84px !important;
       overflow: hidden !important;
+    }
+    html.vs-chats [data-vs-chat="list"] {
+      box-sizing: border-box !important;
+      padding-top: 14px !important;
+    }
+    html.vs-chats [data-vs-chat="middle"] {
+      width: 100% !important;
+      display: flex !important;
+      justify-content: center !important;
+    }
+    html.vs-chats [data-vs-face] {
+      flex: none !important;
+      scale: 1.17;
+    }
+    html.vs-chats [data-vs-chat="menu"] > :not([data-vs-chat="list"]),
+    html.vs-chats [data-vs-chat="gone"] {
+      display: none !important;
+    }
+    html.vs-chats [data-vs-chat="inner"] {
+      width: 100% !important;
+      min-width: 0 !important;
+      left: 0 !important;
+      margin: 0 !important;
+      padding: 0 !important;
+    }
+    html.vs-chats [data-e2e="dm-new-conversation-item"] {
+      box-sizing: border-box !important;
+      width: 100% !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      display: flex !important;
+      justify-content: center !important;
+      align-items: center !important;
+      border-radius: 0 !important;
+    }
+    html.vs-chats [data-e2e="dm-new-conversation-item"] * {
+      margin-left: 0 !important;
+      margin-right: 0 !important;
+    }
+    html.vs-chats [data-vs-new]::after {
+      content: "";
+      position: absolute;
+      top: 10px;
+      left: 68px;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: #ef4444;
     }
     html.vs-chats [data-vs-chat="talk"] {
       flex: 1 1 0 !important;
@@ -116,7 +177,6 @@
       overflow: hidden !important;
     }
     html.vs-boot-veil #vibescroll-hud-host,
-    html.vs-boot-veil #vibescroll-menu-host,
     html.vs-dialog-open #vibescroll-menu-host,
     #vibescroll-menu-host[hidden] {
       display: none !important;

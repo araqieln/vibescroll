@@ -187,7 +187,7 @@
     menu.addEventListener('pointerdown', (ev) => ev.stopPropagation());
     shadow.appendChild(menu);
     state.menuHost = host;
-    document.body.appendChild(host);
+    document.documentElement.appendChild(host);
     window.addEventListener('resize', placeMascotMenu);
     return shadow;
   }
