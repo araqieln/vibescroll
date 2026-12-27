@@ -32,6 +32,20 @@ test('an all-ad list, other answers and the switched-off setting are left alone'
   assert.equal((await receive(TT, { itemList: [{ isAd: true }, {}] }, false)).itemList.length, 2);
 });
 
+test('Instagram: the separate answer with sponsored reels arrives empty, others unchanged', () => {
+  const get = (body, skipAds = true) => {
+    class XMLHttpRequest { readyState = 4; get responseText() { return body; } get response() { return body; } }
+    vm.runInNewContext(source, { window: { XMLHttpRequest }, state: { skipAds }, hostKind: () => 'ig' });
+    const xhr = new XMLHttpRequest();
+    assert.equal(xhr.response, xhr.responseText);
+    return xhr.responseText;
+  };
+  const ads = JSON.stringify({ data: { xdt_injected_reels_units: { ad_media_items: [{ ad_id: '1' }] } }, ok: 1 });
+  assert.deepEqual(JSON.parse(get(ads)), { data: { xdt_injected_reels_units: { ad_media_items: [] } }, ok: 1 });
+  assert.equal(get(ads, false), ads);
+  for (const body of ['{"data":{}}', '{"ad_media_items": cut off']) assert.equal(get(body), body);
+});
+
 test('Shorts that were already played are taken out while something new is left', async () => {
   const ids = async (seen) => (await receive(YT, { entries: [short('a'), short('ad', true), short('b')] }, true, seen)).entries.map((e) => e.command.reelWatchEndpoint.videoId);
   assert.deepEqual(await ids(['a']), ['b']);

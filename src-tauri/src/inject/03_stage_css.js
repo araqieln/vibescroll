@@ -143,6 +143,9 @@
       will-change: translate;
       backface-visibility: hidden !important;
     }
+    .vs-stage-video[data-vs-fit] {
+      object-fit: contain !important;
+    }
     .vs-stage-video.vs-stage-top {
       z-index: 2147483632 !important;
     }

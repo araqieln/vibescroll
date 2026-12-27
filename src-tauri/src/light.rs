@@ -19,6 +19,8 @@ const COLLECT_JS: &str = include_str!("light_collect.js");
 const COLLECT_TIMEOUT: Duration = Duration::from_secs(40);
 /// Collecting starts when this many videos are left.
 const LOW_WATER: usize = 12;
+/// In a row, when nothing at all arrives.
+const MAX_TRIES: u32 = 2;
 /// Watched ones kept for scrolling back.
 const KEEP_BEHIND: usize = 6;
 const EXPIRY_MARGIN_S: u64 = 60;
@@ -49,6 +51,12 @@ struct Feed {
     collecting: bool,
     #[serde(skip)]
     done: bool,
+    /// Videos were asked for while a collection was already running.
+    #[serde(skip)]
+    again: bool,
+    /// The site sent only videos that were shown before.
+    #[serde(skip)]
+    only_known: bool,
     /// Counts up when the list starts over.
     #[serde(skip)]
     visit: u64,
@@ -73,6 +81,20 @@ impl Feed {
         let excess = self.given.len().saturating_sub(MAX_REMEMBERED);
         self.given.drain(..excess);
         self.items.len() - before
+    }
+
+    /// Whether the site's page has to be opened once more. Otherwise the collection is over.
+    fn goes_on(&mut self, wanted: bool, tries: u32) -> bool {
+        let asked = std::mem::take(&mut self.again) && self.left() < LOW_WATER;
+        let empty = wanted && self.items.is_empty() && tries < MAX_TRIES;
+        if empty && self.only_known {
+            // Better an old video than none
+            self.given.clear();
+        }
+        self.collecting = asked || empty;
+        self.done = false;
+        self.only_known = false;
+        self.collecting
     }
 
     fn go_to(&mut self, id: &str) {
@@ -180,7 +202,13 @@ pub fn start_over(app: &AppHandle, platform: Platform) {
 
 pub fn on_items(app: &AppHandle, platform: Platform, data: &str) {
     let items = serde_json::from_str::<Vec<LightItem>>(data).unwrap_or_default();
-    if app.state::<LightStore>().change(platform, |feed| feed.add(items)) > 0 {
+    let added = app.state::<LightStore>().change(platform, |feed| {
+        let sent = !items.is_empty();
+        let added = feed.add(items);
+        feed.only_known |= sent && added == 0;
+        added
+    });
+    if added > 0 {
         broadcast_flags_to_all(app);
     }
 }
@@ -193,10 +221,13 @@ pub fn on_done(app: &AppHandle, platform: Platform) {
 fn refill(app: &AppHandle, platform: Platform) {
     let store = app.state::<LightStore>();
     let start = store.with(platform, |feed| {
-        let start = !feed.collecting && feed.left() < LOW_WATER;
+        let low = feed.left() < LOW_WATER;
+        let start = low && !feed.collecting;
         if start {
             feed.collecting = true;
             feed.done = false;
+        } else if low {
+            feed.again = true;
         }
         start
     });
@@ -210,18 +241,29 @@ fn refill(app: &AppHandle, platform: Platform) {
         static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
         let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
         let store = app.state::<LightStore>();
-        if open_page(&app, COLLECT_LABEL, platform.feed_url(), COLLECT_JS.to_string()) {
-            wait_for(COLLECT_TIMEOUT, || {
-                // The user went to another tab, to the bubble or out of saver mode
-                let shared = app.state::<SharedState>();
-                let wanted = shared.get_config().saver_mode
-                    && shared.get_active_panes().contains(&PaneId::from_platform(platform))
-                    && crate::bubble::peek().is_none();
-                (!wanted || store.with(platform, |feed| feed.done)).then_some(())
-            });
+        // Not wanted: the user went to another tab, to the bubble or out of saver mode
+        let is_wanted = || {
+            let shared = app.state::<SharedState>();
+            shared.get_config().saver_mode
+                && shared.get_active_panes().contains(&PaneId::from_platform(platform))
+                && crate::bubble::peek().is_none()
+        };
+        let mut tries = 0;
+        loop {
+            tries += 1;
+            // The refresh button starts the list over, so what this page still sends comes too late
+            let visit = store.with(platform, |feed| feed.visit);
+            if open_page(&app, COLLECT_LABEL, platform.feed_url(), COLLECT_JS.to_string()) {
+                wait_for(COLLECT_TIMEOUT, || {
+                    (!is_wanted() || store.with(platform, |feed| feed.done || feed.visit != visit)).then_some(())
+                });
+            }
+            close_page(&app, COLLECT_LABEL);
+            let wanted = is_wanted();
+            if !store.with(platform, |feed| feed.goes_on(wanted, tries)) {
+                break;
+            }
         }
-        close_page(&app, COLLECT_LABEL);
-        store.with(platform, |feed| feed.collecting = false);
         broadcast_flags_to_all(&app);
     });
 }
@@ -277,6 +319,23 @@ mod tests {
             again.with(Platform::Tiktok, |feed| (feed.items[feed.at].id.clone(), feed.collecting, feed.add(items(&["a", "d"]))));
         fs::remove_dir_all(&dir).unwrap();
         assert_eq!((current.as_str(), collecting, new), ("b", false, 1));
+    }
+
+    #[test]
+    fn an_empty_list_is_asked_for_again_but_not_for_ever() {
+        let mut feed = Feed { collecting: true, ..Default::default() };
+        assert!(feed.goes_on(true, 1) && feed.collecting);
+        assert!(!feed.goes_on(true, MAX_TRIES) && !feed.collecting);
+        assert!(!feed.goes_on(false, 1), "nobody is looking");
+        // Refresh, or coming back to the tab, while the last collection was ending
+        feed.again = true;
+        assert!(feed.goes_on(false, MAX_TRIES) && !feed.goes_on(false, MAX_TRIES));
+        // Only known videos: the second try may show them again
+        feed.add(items(&["a"]));
+        feed.items.clear();
+        feed.only_known = true;
+        assert!(feed.goes_on(true, 1));
+        assert_eq!(feed.add(items(&["a"])), 1);
     }
 
     #[test]

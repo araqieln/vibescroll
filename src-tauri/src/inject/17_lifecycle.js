@@ -203,7 +203,13 @@
   }
 
   if (isFriendsPlayer()) {
-    const ready = () => friendsSend('friends-ready');
+    const ready = () => {
+      friendsSend('friends-ready');
+      // A page still loading can swallow a message; without this one the list stays empty for good
+      setTimeout(() => {
+        if (!state.friends.queue.length && !state.friends.syncing) friendsSend('friends-ready');
+      }, 2000);
+    };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ready);
     else ready();
   }

@@ -1,5 +1,6 @@
   // Sponsored videos. YouTube and TikTok mark them in the list they send, so they are taken out before the
-  // site ever loads them. Whatever still gets through is passed over while swiping (Instagram always is).
+  // site ever loads them. Instagram sends them in an answer of their own, which is emptied. Whatever still gets
+  // through is passed over while swiping.
   // If a site changes its marks, ads simply show again; nothing else depends on this.
   const youtubeAds = new Set();
 
@@ -73,6 +74,36 @@
     };
   }
   if (hostKind() === 'yt' || hostKind() === 'tt') filterSiteLists();
+
+  function withoutInstagramAds(body) {
+    try {
+      return body.split('\n').map((line) => {
+        if (!line.includes('"ad_media_items"')) return line;
+        const answer = JSON.parse(line);
+        const units = answer.data?.xdt_injected_reels_units;
+        if (!units?.ad_media_items?.length) return line;
+        units.ad_media_items = [];
+        return JSON.stringify(answer);
+      }).join('\n');
+    } catch (_) {
+      return body;
+    }
+  }
+
+  function filterInstagramAds() {
+    const proto = window.XMLHttpRequest.prototype;
+    for (const name of ['responseText', 'response']) {
+      const site = Object.getOwnPropertyDescriptor(proto, name);
+      Object.defineProperty(proto, name, {
+        ...site,
+        get() {
+          const body = site.get.call(this);
+          return state.skipAds && this.readyState === 4 && typeof body === 'string' ? withoutInstagramAds(body) : body;
+        },
+      });
+    }
+  }
+  if (hostKind() === 'ig') filterInstagramAds();
 
   function isSponsored(video) {
     if (!state.skipAds || !video) return false;

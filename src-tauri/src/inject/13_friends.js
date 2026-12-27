@@ -72,11 +72,6 @@
   function createFriendsVideo(id) {
     const video = domEl('video', { 'data-friend': id, playsinline: '', loop: '', preload: 'none' });
     video.addEventListener('error', () => onFriendsVideoError(video));
-    video.addEventListener('loadedmetadata', () => {
-      // Square and wide videos would lose their sides
-      const wide = video.videoWidth / video.videoHeight > 0.8;
-      video.style.setProperty('object-fit', wide ? 'contain' : 'cover', 'important');
-    });
     return video;
   }
 

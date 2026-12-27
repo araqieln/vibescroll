@@ -175,6 +175,19 @@
     state.markedDialog = applyDiff(state.markedDialog, nextDialog, 'data-vs-dialog-host');
   }
 
+  /** Wide, square and 4:5 videos would lose their sides if they filled the tall window. */
+  function wouldBeCut(video) {
+    return video.videoWidth / video.videoHeight > (window.innerWidth / window.innerHeight) * 1.15;
+  }
+
+  function fitVideo(video) {
+    if (video?.videoWidth) video.toggleAttribute('data-vs-fit', wouldBeCut(video));
+  }
+  // The size arrives after the video is on screen, and the sites reuse one element for several videos
+  for (const name of ['loadedmetadata', 'resize']) {
+    document.addEventListener(name, (ev) => { if (ev.target instanceof HTMLVideoElement) fitVideo(ev.target); }, true);
+  }
+
   /** The site's own preview picture instead of a black screen until the first frame arrives. */
   function showCoverWhileLoading(video) {
     if (video.readyState >= 2 || video.poster) return;
@@ -191,7 +204,8 @@
   function holdFrame(video) {
     if (document.getElementById('vibescroll-held-frame') || !video?.videoWidth || isPhoto(video)) return;
     const canvas = domEl('canvas', { id: 'vibescroll-held-frame', width: video.videoWidth, height: video.videoHeight });
-    canvas.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;object-fit:cover;z-index:2147483629;pointer-events:none';
+    canvas.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;z-index:2147483629;pointer-events:none;background:#000';
+    canvas.style.objectFit = wouldBeCut(video) ? 'contain' : 'cover';
     canvas.getContext('2d').drawImage(video, 0, 0);
     document.body.appendChild(canvas);
   }

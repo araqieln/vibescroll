@@ -197,3 +197,10 @@
 - **Limit:** After moving from a button onto the video, the first 30 ms still belong to the player. The wheel is only taken when the player is kept on top; otherwise another window may lie over it.
 - **Bubble:** 46 instead of 68 pixels, half see-through until the mouse is on it.
 - **Pause button:** Clicking the video cannot pause it in this mode, so the bottom bar shows a pause button, only while the mode is on.
+
+## ADR-039: Instagram Ads Are Emptied At The Source, Wide Videos Fit, The Light Feed Tries Again
+- **Date:** 2026-12-27. Extends ADR-026 and ADR-035.
+- **Ads:** Instagram sends sponsored reels in an answer of their own (`xdt_injected_reels_units.ad_media_items`, over XHR) and mixes them in itself. That list now reaches the page empty. The "Sponsored" label stays as a second check; alone it depended on the label being drawn before the swipe.
+- **Fit:** A video that would lose more than about 13 % of its width in the pane is shown whole with black bars (wide, square, 4:5). Before, only the Friends player did this.
+- **Light feed:** Refresh during a running collection left the list empty for good ("Could not get a video"), because the old collection had already handed out its videos. Refresh now ends it and a new one follows; an empty result is tried twice, and the page repeats its first message if no answer comes.
+- **Checked:** Signed in: the server sent 3 ads, the page received 0 and none was shown. A 16:9 and a 4:5 reel were shown whole. Refresh in saver mode on TikTok failed for 12 s before the change and brought 24 videos after it.
