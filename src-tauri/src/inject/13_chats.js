@@ -241,6 +241,18 @@
     }
   }
 
+  /** Call, video call and details at the right end of a conversation's title. Found by place and size, as their names change with the language. */
+  function hideInstagramCalls() {
+    if (!location.pathname.startsWith('/direct/t/')) return;
+    for (const el of document.querySelectorAll('[role="main"] [role="button"]:not([data-vs-chat])')) {
+      const r = el.getBoundingClientRect();
+      const isIcon = r.width >= 34 && r.width <= 48 && Math.abs(r.width - r.height) < 4;
+      if (isIcon && r.top >= 68 && r.bottom < 136 && r.right > window.innerWidth - 150 && el.querySelector('svg') && !el.querySelector('img')) {
+        el.setAttribute('data-vs-chat', 'gone');
+      }
+    }
+  }
+
   /** Wheel notches of click-through mode do not reach the page, so what lies under the mouse is moved for it. */
   function scrollChat(dir) {
     const { x, y } = state.mouseAt || { x: window.innerWidth * 0.7, y: window.innerHeight / 2 };
@@ -324,7 +336,10 @@
     document.documentElement.style.setProperty('--vs-chat-bg', getComputedStyle(document.body).backgroundColor);
     makeRoomForStrip();
     if (site.kind === 'tt') narrowTiktokList();
-    else hideInstagramBar();
+    else {
+      hideInstagramBar();
+      hideInstagramCalls();
+    }
     const listed = document.querySelector('[role="main"] img, [data-e2e="dm-new-conversation-item"]');
     if (state.splashVisible && (listed || Date.now() - state.bootAt > CHAT_FAILSAFE_MS)) dismissSplash(true);
     // The user sees the list now, so its red mark has done its work
